@@ -1,1 +1,1 @@
-__spec_version__ = "0.59.0"
+__spec_version__ = "0.59.1"
