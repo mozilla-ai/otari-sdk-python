@@ -62,6 +62,7 @@ from otari._client.api.scoped_budgets_api import ScopedBudgetsApi
 from otari._client.api.search_api import SearchApi
 from otari._client.api.search_tools_api import SearchToolsApi
 from otari._client.api.settings_api import SettingsApi
+from otari._client.api.tinfoil_api import TinfoilApi
 from otari._client.api.tool_settings_api import ToolSettingsApi
 from otari._client.api.tools_api import ToolsApi
 from otari._client.api.traces_api import TracesApi
