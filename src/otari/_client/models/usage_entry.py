@@ -45,6 +45,7 @@ class UsageEntry(BaseModel):
     counts_toward_budget: StrictBool
     data_location: Optional[StrictStr] = Field(default=None, description="Where the hosted provider or region that served the request declared it keeps request data when the row was written: an ISO 3166-1 alpha-2 code, EU or GLOBAL. Null where the deployment did not serve it or nothing was declared.")
     deployment_paid: Optional[StrictBool] = False
+    dispatch_ms: Optional[StrictInt] = None
     enclave_attestation: Optional[EnclaveAttestationRecord] = None
     endpoint: StrictStr
     error_message: Optional[StrictStr]
@@ -73,7 +74,7 @@ class UsageEntry(BaseModel):
     ttft_ms: Optional[StrictInt]
     user_alias: Optional[StrictStr] = None
     user_id: Optional[StrictStr]
-    __properties: ClassVar[List[str]] = ["api_key_id", "api_key_name", "attempt_count", "attempt_position", "billing_meters", "bulk_editable", "cache_read_tokens", "cache_write_1h_tokens", "cache_write_tokens", "completion_tokens", "cost", "counts_toward_budget", "data_location", "deployment_paid", "enclave_attestation", "endpoint", "error_message", "id", "latency_ms", "model", "output_tokens_per_second", "policy_name", "pricing_breakdown", "prompt_tokens", "provider", "provider_latency_ms", "reasoning_tokens", "request_group_id", "requested_model", "routing_plan", "selection_reason", "source", "source_label", "status", "status_code", "stream_cut_by", "tags", "timestamp", "total_tokens", "ttft_ms", "user_alias", "user_id"]
+    __properties: ClassVar[List[str]] = ["api_key_id", "api_key_name", "attempt_count", "attempt_position", "billing_meters", "bulk_editable", "cache_read_tokens", "cache_write_1h_tokens", "cache_write_tokens", "completion_tokens", "cost", "counts_toward_budget", "data_location", "deployment_paid", "dispatch_ms", "enclave_attestation", "endpoint", "error_message", "id", "latency_ms", "model", "output_tokens_per_second", "policy_name", "pricing_breakdown", "prompt_tokens", "provider", "provider_latency_ms", "reasoning_tokens", "request_group_id", "requested_model", "routing_plan", "selection_reason", "source", "source_label", "status", "status_code", "stream_cut_by", "tags", "timestamp", "total_tokens", "ttft_ms", "user_alias", "user_id"]
 
     @field_validator('stream_cut_by')
     def stream_cut_by_validate_enum(cls, value):
@@ -194,6 +195,11 @@ class UsageEntry(BaseModel):
         # and model_fields_set contains the field
         if self.data_location is None and "data_location" in self.model_fields_set:
             _dict['data_location'] = None
+
+        # set to None if dispatch_ms (nullable) is None
+        # and model_fields_set contains the field
+        if self.dispatch_ms is None and "dispatch_ms" in self.model_fields_set:
+            _dict['dispatch_ms'] = None
 
         # set to None if enclave_attestation (nullable) is None
         # and model_fields_set contains the field
@@ -331,6 +337,7 @@ class UsageEntry(BaseModel):
             "counts_toward_budget": obj.get("counts_toward_budget"),
             "data_location": obj.get("data_location"),
             "deployment_paid": obj.get("deployment_paid") if obj.get("deployment_paid") is not None else False,
+            "dispatch_ms": obj.get("dispatch_ms"),
             "enclave_attestation": EnclaveAttestationRecord.from_dict(obj["enclave_attestation"]) if obj.get("enclave_attestation") is not None else None,
             "endpoint": obj.get("endpoint"),
             "error_message": obj.get("error_message"),
