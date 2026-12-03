@@ -59,7 +59,7 @@ class ScopedBudgetsApi:
     ) -> ScopedBudgetResponse:
         """Create Scoped Budget
 
-        Create a scoped budget.  Answers 404 when the scope names nothing, rather than creating a ceiling that can never bind.
+        Create a scoped budget.  Answers 404 when the scope names nothing, and when the scope or the budget sits in another organization than the one this request acts in, rather than creating a ceiling that can never bind or that another tenant can move.
 
         :param create_scoped_budget_request: (required)
         :type create_scoped_budget_request: CreateScopedBudgetRequest
@@ -127,7 +127,7 @@ class ScopedBudgetsApi:
     ) -> ApiResponse[ScopedBudgetResponse]:
         """Create Scoped Budget
 
-        Create a scoped budget.  Answers 404 when the scope names nothing, rather than creating a ceiling that can never bind.
+        Create a scoped budget.  Answers 404 when the scope names nothing, and when the scope or the budget sits in another organization than the one this request acts in, rather than creating a ceiling that can never bind or that another tenant can move.
 
         :param create_scoped_budget_request: (required)
         :type create_scoped_budget_request: CreateScopedBudgetRequest
@@ -195,7 +195,7 @@ class ScopedBudgetsApi:
     ) -> RESTResponseType:
         """Create Scoped Budget
 
-        Create a scoped budget.  Answers 404 when the scope names nothing, rather than creating a ceiling that can never bind.
+        Create a scoped budget.  Answers 404 when the scope names nothing, and when the scope or the budget sits in another organization than the one this request acts in, rather than creating a ceiling that can never bind or that another tenant can move.
 
         :param create_scoped_budget_request: (required)
         :type create_scoped_budget_request: CreateScopedBudgetRequest
