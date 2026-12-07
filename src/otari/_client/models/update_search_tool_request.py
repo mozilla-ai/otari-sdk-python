@@ -31,7 +31,7 @@ class UpdateSearchToolRequest(BaseModel):
     api_base: Optional[StrictStr] = None
     api_key: Optional[StrictStr] = Field(default=None, description="New API key. Omit to keep the existing one. Never returned.")
     expected_updated_at: Optional[StrictStr] = Field(default=None, description="Optimistic concurrency: if set, the update 412s unless it matches the stored updated_at.")
-    fetch_tool: Optional[StrictStr] = Field(default=None, description="For a search instance: the fetch instance that enriches its results. Null clears it.")
+    fetch_tool: Optional[StrictStr] = Field(default=None, description="For a search instance: the fetch instance that enriches its results, or none. Null clears it.")
     kind: Optional[StrictStr] = Field(default=None, description="Accepted only when it matches the stored kind, which cannot change.")
     options: Optional[Dict[str, Any]] = None
     provider: Optional[StrictStr] = None

@@ -30,7 +30,7 @@ class SearchToolTestRequest(BaseModel):
     """ # noqa: E501
     api_base: Optional[StrictStr] = Field(default=None, description="Backend endpoint. Omit to inherit the provider's default (searxng inherits web_search_url).")
     api_key: Optional[StrictStr] = Field(default=None, description="Provider API key. Stored encrypted; never returned.")
-    fetch_tool: Optional[StrictStr] = Field(default=None, description="For a search instance: the fetch instance that enriches its results, a configured or stored one or builtin_fetch. Omit it for the fetch default.")
+    fetch_tool: Optional[StrictStr] = Field(default=None, description="For a search instance: the fetch instance that enriches its results, a configured or stored one or builtin_fetch, or none to read no page. Omit it for the fetch default.")
     kind: Optional[StrictStr] = Field(default='search', description="'search' or 'fetch'. It cannot change once created.")
     name: Annotated[str, Field(min_length=1, strict=True)] = Field(description="Name callers pass as 'search_tool_name' or in /api/v1/search/{tool}, or that names a fetch instance. It contains no '/' or ':', is not builtin_fetch or none in any case, and is unique across search and fetch instances.")
     options: Optional[Dict[str, Any]] = Field(default=None, description="Provider-native request fields used as defaults (e.g. exa's 'type', searxng's 'engines').")

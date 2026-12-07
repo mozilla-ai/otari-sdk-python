@@ -26,13 +26,14 @@ from pydantic_core import to_jsonable_python
 
 class OrgWebSearchKeyUpdateRequest(BaseModel):
     """
-    A partial update: only what is set is applied, and ``null`` clears ``api_base`` or ``options``.  ``kind`` is fixed once a key is created, so sending it is refused.
+    A partial update: only what is set is applied, and ``null`` clears ``api_base``, ``options`` or ``fetch_tool``.  ``kind`` is fixed once a key is created, so sending it is refused.
     """ # noqa: E501
     api_base: Optional[Annotated[str, Field(strict=True, max_length=1024)]] = None
     api_key: Optional[Annotated[str, Field(min_length=1, strict=True)]] = None
+    fetch_tool: Optional[Annotated[str, Field(strict=True, max_length=255)]] = Field(default=None, description="none, on a search key; null clears it.")
     name: Optional[Annotated[str, Field(strict=True, max_length=255)]] = None
     options: Optional[Dict[str, Any]] = Field(default=None, description="Tags for cost attribution, recorded on the request's usage rows and filterable in the usage API: up to 16 string pairs, keys up to 64 characters and values up to 512. A null value is ignored. LiteLLM's nested `spend_logs_metadata` object is also read, and wins over a flat key of the same name; it is never forwarded to the provider.")
-    __properties: ClassVar[List[str]] = ["api_base", "api_key", "name", "options"]
+    __properties: ClassVar[List[str]] = ["api_base", "api_key", "fetch_tool", "name", "options"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -83,6 +84,11 @@ class OrgWebSearchKeyUpdateRequest(BaseModel):
         if self.api_key is None and "api_key" in self.model_fields_set:
             _dict['api_key'] = None
 
+        # set to None if fetch_tool (nullable) is None
+        # and model_fields_set contains the field
+        if self.fetch_tool is None and "fetch_tool" in self.model_fields_set:
+            _dict['fetch_tool'] = None
+
         # set to None if name (nullable) is None
         # and model_fields_set contains the field
         if self.name is None and "name" in self.model_fields_set:
@@ -107,6 +113,7 @@ class OrgWebSearchKeyUpdateRequest(BaseModel):
         _obj = cls.model_validate({
             "api_base": obj.get("api_base"),
             "api_key": obj.get("api_key"),
+            "fetch_tool": obj.get("fetch_tool"),
             "name": obj.get("name"),
             "options": obj.get("options")
         })

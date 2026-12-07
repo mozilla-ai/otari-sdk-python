@@ -30,11 +30,12 @@ class OrgWebSearchKeyCreateRequest(BaseModel):
     """ # noqa: E501
     api_base: Optional[Annotated[str, Field(strict=True, max_length=1024)]] = Field(default=None, description="The provider's endpoint, when not its own. Must be https when the key carries an API key.")
     api_key: Optional[Annotated[str, Field(min_length=1, strict=True)]] = Field(default=None, description="Required unless the provider takes no key.")
+    fetch_tool: Optional[Annotated[str, Field(strict=True, max_length=255)]] = Field(default=None, description="On a search key, none reads no page of its results. Refused on a fetch key.")
     kind: Optional[StrictStr] = Field(default='search', description="Whether the key serves the search tool or the fetch tool, and enrichment. Fixed once created.")
     name: Annotated[str, Field(strict=True, max_length=255)] = Field(description="How the organization tells this key apart from its others.")
     options: Optional[Dict[str, Any]] = Field(default=None, description="Tags for cost attribution, recorded on the request's usage rows and filterable in the usage API: up to 16 string pairs, keys up to 64 characters and values up to 512. A null value is ignored. LiteLLM's nested `spend_logs_metadata` object is also read, and wins over a flat key of the same name; it is never forwarded to the provider.")
     provider: Annotated[str, Field(strict=True, max_length=255)] = Field(description="The provider the key is for: one the provider catalog, GET /api/v1/search-tools/providers, lists for the key's kind, other than searxng.")
-    __properties: ClassVar[List[str]] = ["api_base", "api_key", "kind", "name", "options", "provider"]
+    __properties: ClassVar[List[str]] = ["api_base", "api_key", "fetch_tool", "kind", "name", "options", "provider"]
 
     @field_validator('kind')
     def kind_validate_enum(cls, value):
@@ -95,6 +96,11 @@ class OrgWebSearchKeyCreateRequest(BaseModel):
         if self.api_key is None and "api_key" in self.model_fields_set:
             _dict['api_key'] = None
 
+        # set to None if fetch_tool (nullable) is None
+        # and model_fields_set contains the field
+        if self.fetch_tool is None and "fetch_tool" in self.model_fields_set:
+            _dict['fetch_tool'] = None
+
         # set to None if options (nullable) is None
         # and model_fields_set contains the field
         if self.options is None and "options" in self.model_fields_set:
@@ -114,6 +120,7 @@ class OrgWebSearchKeyCreateRequest(BaseModel):
         _obj = cls.model_validate({
             "api_base": obj.get("api_base"),
             "api_key": obj.get("api_key"),
+            "fetch_tool": obj.get("fetch_tool"),
             "kind": obj.get("kind") if obj.get("kind") is not None else 'search',
             "name": obj.get("name"),
             "options": obj.get("options"),
