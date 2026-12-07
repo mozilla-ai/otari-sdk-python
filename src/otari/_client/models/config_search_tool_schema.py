@@ -28,7 +28,7 @@ class ConfigSearchToolSchema(BaseModel):
     A search or fetch instance declared in the config file, or ``builtin_fetch``. Read-only here.
     """ # noqa: E501
     api_base: Optional[StrictStr] = None
-    fetch_tool: Optional[StrictStr] = Field(default=None, description="A search instance's enrichment fetch instance. Null means the fetch default enriches it.")
+    fetch_tool: Optional[StrictStr] = Field(default=None, description="A search instance's enrichment fetch instance, or none for no page. Null: the fetch default.")
     has_api_key: StrictBool = Field(description="Whether the config entry carries an API key. The key itself is not shown.")
     kind: Optional[StrictStr] = Field(default='search', description="Whether this is a search or a fetch instance.")
     name: StrictStr

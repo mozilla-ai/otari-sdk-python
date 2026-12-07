@@ -32,6 +32,7 @@ class OrgWebSearchKeyPublic(BaseModel):
     api_base: Optional[StrictStr] = None
     archived_at: Optional[datetime] = None
     created_at: datetime
+    fetch_tool: Optional[StrictStr] = Field(default=None, description="none on a search key that reads no page.")
     id: UUID
     is_org_default: StrictBool
     kind: StrictStr
@@ -42,7 +43,7 @@ class OrgWebSearchKeyPublic(BaseModel):
     provider: StrictStr
     updated_at: Optional[datetime] = None
     usable: StrictBool = Field(description="False when this deployment cannot decrypt the stored key, so no call uses it. It is still listed, because replacing or deleting it is what fixes it.")
-    __properties: ClassVar[List[str]] = ["api_base", "archived_at", "created_at", "id", "is_org_default", "kind", "last4", "name", "options", "organization_id", "provider", "updated_at", "usable"]
+    __properties: ClassVar[List[str]] = ["api_base", "archived_at", "created_at", "fetch_tool", "id", "is_org_default", "kind", "last4", "name", "options", "organization_id", "provider", "updated_at", "usable"]
 
     @field_validator('kind')
     def kind_validate_enum(cls, value):
@@ -100,6 +101,11 @@ class OrgWebSearchKeyPublic(BaseModel):
         if self.archived_at is None and "archived_at" in self.model_fields_set:
             _dict['archived_at'] = None
 
+        # set to None if fetch_tool (nullable) is None
+        # and model_fields_set contains the field
+        if self.fetch_tool is None and "fetch_tool" in self.model_fields_set:
+            _dict['fetch_tool'] = None
+
         # set to None if last4 (nullable) is None
         # and model_fields_set contains the field
         if self.last4 is None and "last4" in self.model_fields_set:
@@ -130,6 +136,7 @@ class OrgWebSearchKeyPublic(BaseModel):
             "api_base": obj.get("api_base"),
             "archived_at": obj.get("archived_at"),
             "created_at": obj.get("created_at"),
+            "fetch_tool": obj.get("fetch_tool"),
             "id": obj.get("id"),
             "is_org_default": obj.get("is_org_default"),
             "kind": obj.get("kind"),
