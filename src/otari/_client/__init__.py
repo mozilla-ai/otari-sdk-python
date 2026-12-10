@@ -462,6 +462,7 @@ __all__ = [
     "KeyEndUsersPublic",
     "KeyInfo",
     "KeyLimitPublic",
+    "KeyLimitUpdate",
     "KeyScope",
     "KnownProviderSchema",
     "KnownProviderSummarySchema",
@@ -1567,6 +1568,7 @@ from otari._client.models.key_budget_public import KeyBudgetPublic as KeyBudgetP
 from otari._client.models.key_end_users_public import KeyEndUsersPublic as KeyEndUsersPublic
 from otari._client.models.key_info import KeyInfo as KeyInfo
 from otari._client.models.key_limit_public import KeyLimitPublic as KeyLimitPublic
+from otari._client.models.key_limit_update import KeyLimitUpdate as KeyLimitUpdate
 from otari._client.models.key_scope import KeyScope as KeyScope
 from otari._client.models.known_provider_schema import KnownProviderSchema as KnownProviderSchema
 from otari._client.models.known_provider_summary_schema import KnownProviderSummarySchema as KnownProviderSummarySchema

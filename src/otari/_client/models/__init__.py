@@ -372,6 +372,7 @@ from otari._client.models.key_budget_public import KeyBudgetPublic
 from otari._client.models.key_end_users_public import KeyEndUsersPublic
 from otari._client.models.key_info import KeyInfo
 from otari._client.models.key_limit_public import KeyLimitPublic
+from otari._client.models.key_limit_update import KeyLimitUpdate
 from otari._client.models.key_scope import KeyScope
 from otari._client.models.known_provider_schema import KnownProviderSchema
 from otari._client.models.known_provider_summary_schema import KnownProviderSummarySchema
