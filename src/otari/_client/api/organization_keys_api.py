@@ -358,7 +358,7 @@ class OrganizationKeysApi:
     ) -> CreateKeyResponse:
         """Create Own Key
 
-        Create an API key owned by the caller, in a workspace they may see.  The member-scoped counterpart of ``POST /api/v1/keys``: the owner is always the caller's own attribution user, the key is always budget-enforced, and the workspace must be visible to the caller (a member of it, or an organization owner/admin, who see every workspace). A viewer of the workspace is refused with 403. The secret is returned once.  A service key is the organization's rather than the caller's: only an organization owner or admin may create one, its end-user budgets must be this organization's, and it is owned by a user minted for it alone.
+        Create an API key owned by the caller, in a workspace they may see.  The member-scoped counterpart of ``POST /api/v1/keys``: the owner is always the caller's own attribution user, the key is always budget-enforced, and the workspace must be visible to the caller (a member of it, or an organization owner/admin, who see every workspace). A viewer of the workspace is refused with 403. The secret is returned once. Where the deployment sets ``max_api_key_lifetime_days``, the key needs an expiry no later than its creation plus that many days, and a later one, or none, is refused with 400.  A service key is the organization's rather than the caller's: only an organization owner or admin may create one, its end-user budgets must be this organization's, and it is owned by a user minted for it alone.
 
         :param create_own_key_request: (required)
         :type create_own_key_request: CreateOwnKeyRequest
@@ -426,7 +426,7 @@ class OrganizationKeysApi:
     ) -> ApiResponse[CreateKeyResponse]:
         """Create Own Key
 
-        Create an API key owned by the caller, in a workspace they may see.  The member-scoped counterpart of ``POST /api/v1/keys``: the owner is always the caller's own attribution user, the key is always budget-enforced, and the workspace must be visible to the caller (a member of it, or an organization owner/admin, who see every workspace). A viewer of the workspace is refused with 403. The secret is returned once.  A service key is the organization's rather than the caller's: only an organization owner or admin may create one, its end-user budgets must be this organization's, and it is owned by a user minted for it alone.
+        Create an API key owned by the caller, in a workspace they may see.  The member-scoped counterpart of ``POST /api/v1/keys``: the owner is always the caller's own attribution user, the key is always budget-enforced, and the workspace must be visible to the caller (a member of it, or an organization owner/admin, who see every workspace). A viewer of the workspace is refused with 403. The secret is returned once. Where the deployment sets ``max_api_key_lifetime_days``, the key needs an expiry no later than its creation plus that many days, and a later one, or none, is refused with 400.  A service key is the organization's rather than the caller's: only an organization owner or admin may create one, its end-user budgets must be this organization's, and it is owned by a user minted for it alone.
 
         :param create_own_key_request: (required)
         :type create_own_key_request: CreateOwnKeyRequest
@@ -494,7 +494,7 @@ class OrganizationKeysApi:
     ) -> RESTResponseType:
         """Create Own Key
 
-        Create an API key owned by the caller, in a workspace they may see.  The member-scoped counterpart of ``POST /api/v1/keys``: the owner is always the caller's own attribution user, the key is always budget-enforced, and the workspace must be visible to the caller (a member of it, or an organization owner/admin, who see every workspace). A viewer of the workspace is refused with 403. The secret is returned once.  A service key is the organization's rather than the caller's: only an organization owner or admin may create one, its end-user budgets must be this organization's, and it is owned by a user minted for it alone.
+        Create an API key owned by the caller, in a workspace they may see.  The member-scoped counterpart of ``POST /api/v1/keys``: the owner is always the caller's own attribution user, the key is always budget-enforced, and the workspace must be visible to the caller (a member of it, or an organization owner/admin, who see every workspace). A viewer of the workspace is refused with 403. The secret is returned once. Where the deployment sets ``max_api_key_lifetime_days``, the key needs an expiry no later than its creation plus that many days, and a later one, or none, is refused with 400.  A service key is the organization's rather than the caller's: only an organization owner or admin may create one, its end-user budgets must be this organization's, and it is owned by a user minted for it alone.
 
         :param create_own_key_request: (required)
         :type create_own_key_request: CreateOwnKeyRequest
@@ -2645,7 +2645,7 @@ class OrganizationKeysApi:
     ) -> KeyInfo:
         """Update Own Key
 
-        Update one of the caller's own API keys, or one of the organization's service keys for an owner or admin.
+        Update one of the caller's own API keys, or one of the organization's service keys for an owner or admin.  Where the deployment sets ``max_api_key_lifetime_days``, an ``expires_at`` later than the key's creation plus that many days, and later than the expiry it holds, is refused with 400, as is clearing an expiry the key has. A key with no expiry may be given one at most that many days from now.
 
         :param key_id: (required)
         :type key_id: str
@@ -2717,7 +2717,7 @@ class OrganizationKeysApi:
     ) -> ApiResponse[KeyInfo]:
         """Update Own Key
 
-        Update one of the caller's own API keys, or one of the organization's service keys for an owner or admin.
+        Update one of the caller's own API keys, or one of the organization's service keys for an owner or admin.  Where the deployment sets ``max_api_key_lifetime_days``, an ``expires_at`` later than the key's creation plus that many days, and later than the expiry it holds, is refused with 400, as is clearing an expiry the key has. A key with no expiry may be given one at most that many days from now.
 
         :param key_id: (required)
         :type key_id: str
@@ -2789,7 +2789,7 @@ class OrganizationKeysApi:
     ) -> RESTResponseType:
         """Update Own Key
 
-        Update one of the caller's own API keys, or one of the organization's service keys for an owner or admin.
+        Update one of the caller's own API keys, or one of the organization's service keys for an owner or admin.  Where the deployment sets ``max_api_key_lifetime_days``, an ``expires_at`` later than the key's creation plus that many days, and later than the expiry it holds, is refused with 400, as is clearing an expiry the key has. A key with no expiry may be given one at most that many days from now.
 
         :param key_id: (required)
         :type key_id: str

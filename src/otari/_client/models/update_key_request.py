@@ -36,7 +36,7 @@ class UpdateKeyRequest(BaseModel):
     end_user_budget_id: Optional[StrictStr] = None
     end_user_budget_ids: Optional[Annotated[List[StrictStr], Field(max_length=100)]] = None
     exclude_from_budget: Optional[StrictBool] = None
-    expires_at: Optional[datetime] = None
+    expires_at: Optional[datetime] = Field(default=None, description="New expiration timestamp, or null to clear it. Where the deployment sets max_api_key_lifetime_days, the latest expiry allowed is the key's creation plus that many days, or the expiry it holds where that is later, and a key that has an expiry cannot have it cleared. A key with no expiry may keep none, or be given one at most that many days from now. Anything else is refused with 400. The stored expiry sent back is always accepted.")
     is_active: Optional[StrictBool] = None
     is_service_key: Optional[StrictBool] = None
     key_name: Optional[StrictStr] = None

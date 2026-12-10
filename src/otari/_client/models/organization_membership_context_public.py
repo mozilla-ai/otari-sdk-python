@@ -17,7 +17,7 @@ import pprint
 import re  # noqa: F401
 import json
 
-from pydantic import BaseModel, ConfigDict, StrictBool, StrictStr
+from pydantic import BaseModel, ConfigDict, StrictBool, StrictInt, StrictStr
 from typing import Any, ClassVar, Dict, List, Optional
 from uuid import UUID
 from otari._client.models.caller_identity_public import CallerIdentityPublic
@@ -33,13 +33,14 @@ class OrganizationMembershipContextPublic(BaseModel):
     """ # noqa: E501
     caller: Optional[CallerIdentityPublic] = None
     deployment_operator: Optional[StrictBool] = False
+    max_api_key_lifetime_days: Optional[StrictInt] = None
     organization: OrganizationPublic
     organization_member_id: UUID
     provider_key_encryption_available: Optional[StrictBool] = False
     role: StrictStr
     status: StrictStr
     workspace_memberships: Optional[List[CallerWorkspaceMembershipPublic]] = None
-    __properties: ClassVar[List[str]] = ["caller", "deployment_operator", "organization", "organization_member_id", "provider_key_encryption_available", "role", "status", "workspace_memberships"]
+    __properties: ClassVar[List[str]] = ["caller", "deployment_operator", "max_api_key_lifetime_days", "organization", "organization_member_id", "provider_key_encryption_available", "role", "status", "workspace_memberships"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -98,6 +99,11 @@ class OrganizationMembershipContextPublic(BaseModel):
         if self.caller is None and "caller" in self.model_fields_set:
             _dict['caller'] = None
 
+        # set to None if max_api_key_lifetime_days (nullable) is None
+        # and model_fields_set contains the field
+        if self.max_api_key_lifetime_days is None and "max_api_key_lifetime_days" in self.model_fields_set:
+            _dict['max_api_key_lifetime_days'] = None
+
         return _dict
 
     @classmethod
@@ -112,6 +118,7 @@ class OrganizationMembershipContextPublic(BaseModel):
         _obj = cls.model_validate({
             "caller": CallerIdentityPublic.from_dict(obj["caller"]) if obj.get("caller") is not None else None,
             "deployment_operator": obj.get("deployment_operator") if obj.get("deployment_operator") is not None else False,
+            "max_api_key_lifetime_days": obj.get("max_api_key_lifetime_days"),
             "organization": OrganizationPublic.from_dict(obj["organization"]) if obj.get("organization") is not None else None,
             "organization_member_id": obj.get("organization_member_id"),
             "provider_key_encryption_available": obj.get("provider_key_encryption_available") if obj.get("provider_key_encryption_available") is not None else False,
