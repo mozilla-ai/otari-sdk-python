@@ -33,8 +33,9 @@ class CallerIdentityPublic(BaseModel):
     email: Optional[StrictStr] = None
     full_name: Optional[StrictStr] = None
     has_password: StrictBool = Field(description="Whether this identity holds a dashboard password. False for one that signs in only through an OAuth provider or a passkey, and for a roster entry nobody has claimed yet. PUT /api/v1/auth/password requires current_password from a cookie-authenticated caller exactly while this is true.")
+    signs_in_with_a_provider: StrictBool = Field(description="Whether this identity signs in through Google, GitHub or an organization's own connection. PUT /api/v1/auth/password refuses a first password while this is true, because the account signs in through that provider; a password it already holds can still be replaced. It is the caller's own identity, so this discloses nothing to anyone else.")
     user_id: UUID
-    __properties: ClassVar[List[str]] = ["avatar_face", "claims_deployment", "email", "full_name", "has_password", "user_id"]
+    __properties: ClassVar[List[str]] = ["avatar_face", "claims_deployment", "email", "full_name", "has_password", "signs_in_with_a_provider", "user_id"]
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -107,6 +108,7 @@ class CallerIdentityPublic(BaseModel):
             "email": obj.get("email"),
             "full_name": obj.get("full_name"),
             "has_password": obj.get("has_password"),
+            "signs_in_with_a_provider": obj.get("signs_in_with_a_provider"),
             "user_id": obj.get("user_id")
         })
         return _obj

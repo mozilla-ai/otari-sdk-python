@@ -360,7 +360,7 @@ class KeysApi:
     ) -> CreateKeyResponse:
         """Create Key
 
-        Create a new API key in the caller's organization.  Requires master key authentication.  If user_id is provided, the key will be associated with that user (creates user if it doesn't exist). If user_id is not provided, the key is associated with the shared \"default\" user, which is created on first use. Keys without an explicit owner therefore share one identity, and so share budget, usage, and files.  ``workspace_id`` names a workspace in the caller's organization, and omitting it mints into that organization's default workspace. A key resolves that organization's provider credentials and bills there, so minting into another organization's workspace would spend its budget on its credentials.
+        Create a new API key in the caller's organization.  Requires master key authentication.  If user_id is provided, the key will be associated with that user (creates user if it doesn't exist). If user_id is not provided, the key is associated with the shared \"default\" user, which is created on first use. Keys without an explicit owner therefore share one identity, and so share budget, usage, and files.  Where the deployment sets ``max_api_key_lifetime_days``, the key needs an expiry no later than its creation plus that many days, and a later one, or none, is refused with 400.  ``workspace_id`` names a workspace in the caller's organization, and omitting it mints into that organization's default workspace. A key resolves that organization's provider credentials and bills there, so minting into another organization's workspace would spend its budget on its credentials.
 
         :param create_key_request: (required)
         :type create_key_request: CreateKeyRequest
@@ -428,7 +428,7 @@ class KeysApi:
     ) -> ApiResponse[CreateKeyResponse]:
         """Create Key
 
-        Create a new API key in the caller's organization.  Requires master key authentication.  If user_id is provided, the key will be associated with that user (creates user if it doesn't exist). If user_id is not provided, the key is associated with the shared \"default\" user, which is created on first use. Keys without an explicit owner therefore share one identity, and so share budget, usage, and files.  ``workspace_id`` names a workspace in the caller's organization, and omitting it mints into that organization's default workspace. A key resolves that organization's provider credentials and bills there, so minting into another organization's workspace would spend its budget on its credentials.
+        Create a new API key in the caller's organization.  Requires master key authentication.  If user_id is provided, the key will be associated with that user (creates user if it doesn't exist). If user_id is not provided, the key is associated with the shared \"default\" user, which is created on first use. Keys without an explicit owner therefore share one identity, and so share budget, usage, and files.  Where the deployment sets ``max_api_key_lifetime_days``, the key needs an expiry no later than its creation plus that many days, and a later one, or none, is refused with 400.  ``workspace_id`` names a workspace in the caller's organization, and omitting it mints into that organization's default workspace. A key resolves that organization's provider credentials and bills there, so minting into another organization's workspace would spend its budget on its credentials.
 
         :param create_key_request: (required)
         :type create_key_request: CreateKeyRequest
@@ -496,7 +496,7 @@ class KeysApi:
     ) -> RESTResponseType:
         """Create Key
 
-        Create a new API key in the caller's organization.  Requires master key authentication.  If user_id is provided, the key will be associated with that user (creates user if it doesn't exist). If user_id is not provided, the key is associated with the shared \"default\" user, which is created on first use. Keys without an explicit owner therefore share one identity, and so share budget, usage, and files.  ``workspace_id`` names a workspace in the caller's organization, and omitting it mints into that organization's default workspace. A key resolves that organization's provider credentials and bills there, so minting into another organization's workspace would spend its budget on its credentials.
+        Create a new API key in the caller's organization.  Requires master key authentication.  If user_id is provided, the key will be associated with that user (creates user if it doesn't exist). If user_id is not provided, the key is associated with the shared \"default\" user, which is created on first use. Keys without an explicit owner therefore share one identity, and so share budget, usage, and files.  Where the deployment sets ``max_api_key_lifetime_days``, the key needs an expiry no later than its creation plus that many days, and a later one, or none, is refused with 400.  ``workspace_id`` names a workspace in the caller's organization, and omitting it mints into that organization's default workspace. A key resolves that organization's provider credentials and bills there, so minting into another organization's workspace would spend its budget on its credentials.
 
         :param create_key_request: (required)
         :type create_key_request: CreateKeyRequest
@@ -4434,7 +4434,7 @@ class KeysApi:
     ) -> KeyInfo:
         """Update Key
 
-        Update an API key in the caller's organization.  Requires master key authentication.
+        Update an API key in the caller's organization.  Requires master key authentication. Where the deployment sets ``max_api_key_lifetime_days``, an ``expires_at`` later than the key's creation plus that many days, and later than the expiry it holds, is refused with 400, as is clearing an expiry the key has. A key with no expiry may be given one at most that many days from now.
 
         :param key_id: (required)
         :type key_id: str
@@ -4506,7 +4506,7 @@ class KeysApi:
     ) -> ApiResponse[KeyInfo]:
         """Update Key
 
-        Update an API key in the caller's organization.  Requires master key authentication.
+        Update an API key in the caller's organization.  Requires master key authentication. Where the deployment sets ``max_api_key_lifetime_days``, an ``expires_at`` later than the key's creation plus that many days, and later than the expiry it holds, is refused with 400, as is clearing an expiry the key has. A key with no expiry may be given one at most that many days from now.
 
         :param key_id: (required)
         :type key_id: str
@@ -4578,7 +4578,7 @@ class KeysApi:
     ) -> RESTResponseType:
         """Update Key
 
-        Update an API key in the caller's organization.  Requires master key authentication.
+        Update an API key in the caller's organization.  Requires master key authentication. Where the deployment sets ``max_api_key_lifetime_days``, an ``expires_at`` later than the key's creation plus that many days, and later than the expiry it holds, is refused with 400, as is clearing an expiry the key has. A key with no expiry may be given one at most that many days from now.
 
         :param key_id: (required)
         :type key_id: str
