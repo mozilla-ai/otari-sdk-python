@@ -5533,7 +5533,7 @@ class OrganizationsApi:
     ) -> ActiveOrganizationMemberPublic:
         """Update Active Organization Member
 
-        Change a member's role or status. Organization owners and admins only.  Setting ``status`` to ``active`` is refused with 409 for an invited membership, whose holder accepts the invitation themselves, and for a suspended membership that was invited and never accepted, such as one whose offer was revoked.
+        Change a member's role or status. Organization owners and admins only.  Setting ``status`` to ``active`` is refused with 409 for an invited membership, whose holder accepts the invitation themselves, and for a suspended membership unless an owner or admin removed it and its holder has not refused an offer since.
 
         :param organization_member_id: (required)
         :type organization_member_id: UUID
@@ -5605,7 +5605,7 @@ class OrganizationsApi:
     ) -> ApiResponse[ActiveOrganizationMemberPublic]:
         """Update Active Organization Member
 
-        Change a member's role or status. Organization owners and admins only.  Setting ``status`` to ``active`` is refused with 409 for an invited membership, whose holder accepts the invitation themselves, and for a suspended membership that was invited and never accepted, such as one whose offer was revoked.
+        Change a member's role or status. Organization owners and admins only.  Setting ``status`` to ``active`` is refused with 409 for an invited membership, whose holder accepts the invitation themselves, and for a suspended membership unless an owner or admin removed it and its holder has not refused an offer since.
 
         :param organization_member_id: (required)
         :type organization_member_id: UUID
@@ -5677,7 +5677,7 @@ class OrganizationsApi:
     ) -> RESTResponseType:
         """Update Active Organization Member
 
-        Change a member's role or status. Organization owners and admins only.  Setting ``status`` to ``active`` is refused with 409 for an invited membership, whose holder accepts the invitation themselves, and for a suspended membership that was invited and never accepted, such as one whose offer was revoked.
+        Change a member's role or status. Organization owners and admins only.  Setting ``status`` to ``active`` is refused with 409 for an invited membership, whose holder accepts the invitation themselves, and for a suspended membership unless an owner or admin removed it and its holder has not refused an offer since.
 
         :param organization_member_id: (required)
         :type organization_member_id: UUID

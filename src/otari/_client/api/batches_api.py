@@ -15,8 +15,9 @@ from pydantic import validate_call, Field, StrictFloat, StrictStr, StrictInt
 from typing import Any, Dict, List, Optional, Tuple, Union
 from typing_extensions import Annotated
 
-from pydantic import StrictInt, StrictStr
+from pydantic import Field, StrictStr
 from typing import Optional
+from typing_extensions import Annotated
 from otari._client.models.batch_list_response import BatchListResponse
 from otari._client.models.batch_response import BatchResponse
 from otari._client.models.batch_results_response import BatchResultsResponse
@@ -605,7 +606,7 @@ class BatchesApi:
         self,
         provider: StrictStr,
         after: Optional[StrictStr] = None,
-        limit: Optional[StrictInt] = None,
+        limit: Optional[Annotated[int, Field(le=100, strict=True, ge=1)]] = None,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -621,7 +622,7 @@ class BatchesApi:
     ) -> BatchListResponse:
         """List Batches
 
-        List batches for a provider.  Non-master keys only see batches they own in their own workspace (plus legacy batches without an ownership marker, or without a recorded workspace); the page is filtered after the provider call, so a page may contain fewer than ``limit`` items.
+        List batches for a provider.  A non-master key sees the batches it owns, decided by which ownership anchor the batch has: a batch with a stored record needs the same user and the same recorded workspace, so a record with no workspace (one predating the column, or its workspace since deleted) is listed for the master key only; a batch with no stored record (created before the table existed) needs a matching ``otari_user_id`` owner marker in the provider's metadata, which names no workspace to match. The master key sees every batch. The page is filtered after the provider call, so a page may contain fewer than ``limit`` items.  Up to five provider pages are read while every page so far is entirely hidden. ``last_id`` is the cursor to pass as ``after`` on the next call; it may name a batch that is not in ``data`` when the walk stopped with nothing visible. It is null when the provider returned an empty page or cannot continue from this response, and a non-null value does not guarantee there are more batches.
 
         :param provider: (required)
         :type provider: str
@@ -681,7 +682,7 @@ class BatchesApi:
         self,
         provider: StrictStr,
         after: Optional[StrictStr] = None,
-        limit: Optional[StrictInt] = None,
+        limit: Optional[Annotated[int, Field(le=100, strict=True, ge=1)]] = None,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -697,7 +698,7 @@ class BatchesApi:
     ) -> ApiResponse[BatchListResponse]:
         """List Batches
 
-        List batches for a provider.  Non-master keys only see batches they own in their own workspace (plus legacy batches without an ownership marker, or without a recorded workspace); the page is filtered after the provider call, so a page may contain fewer than ``limit`` items.
+        List batches for a provider.  A non-master key sees the batches it owns, decided by which ownership anchor the batch has: a batch with a stored record needs the same user and the same recorded workspace, so a record with no workspace (one predating the column, or its workspace since deleted) is listed for the master key only; a batch with no stored record (created before the table existed) needs a matching ``otari_user_id`` owner marker in the provider's metadata, which names no workspace to match. The master key sees every batch. The page is filtered after the provider call, so a page may contain fewer than ``limit`` items.  Up to five provider pages are read while every page so far is entirely hidden. ``last_id`` is the cursor to pass as ``after`` on the next call; it may name a batch that is not in ``data`` when the walk stopped with nothing visible. It is null when the provider returned an empty page or cannot continue from this response, and a non-null value does not guarantee there are more batches.
 
         :param provider: (required)
         :type provider: str
@@ -757,7 +758,7 @@ class BatchesApi:
         self,
         provider: StrictStr,
         after: Optional[StrictStr] = None,
-        limit: Optional[StrictInt] = None,
+        limit: Optional[Annotated[int, Field(le=100, strict=True, ge=1)]] = None,
         _request_timeout: Union[
             None,
             Annotated[StrictFloat, Field(gt=0)],
@@ -773,7 +774,7 @@ class BatchesApi:
     ) -> RESTResponseType:
         """List Batches
 
-        List batches for a provider.  Non-master keys only see batches they own in their own workspace (plus legacy batches without an ownership marker, or without a recorded workspace); the page is filtered after the provider call, so a page may contain fewer than ``limit`` items.
+        List batches for a provider.  A non-master key sees the batches it owns, decided by which ownership anchor the batch has: a batch with a stored record needs the same user and the same recorded workspace, so a record with no workspace (one predating the column, or its workspace since deleted) is listed for the master key only; a batch with no stored record (created before the table existed) needs a matching ``otari_user_id`` owner marker in the provider's metadata, which names no workspace to match. The master key sees every batch. The page is filtered after the provider call, so a page may contain fewer than ``limit`` items.  Up to five provider pages are read while every page so far is entirely hidden. ``last_id`` is the cursor to pass as ``after`` on the next call; it may name a batch that is not in ``data`` when the walk stopped with nothing visible. It is null when the provider returned an empty page or cannot continue from this response, and a non-null value does not guarantee there are more batches.
 
         :param provider: (required)
         :type provider: str
