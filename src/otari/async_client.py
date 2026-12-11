@@ -31,7 +31,13 @@ from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import httpx
 
-from otari._base import _BaseOtariClient, _header_get, build_request
+from otari._base import (
+    REQUEST_ID_HEADER_NAME,
+    _BaseOtariClient,
+    _header_get,
+    build_request,
+    no_redirect_retries,
+)
 from otari._client import ApiClient, Configuration
 from otari._client.api.batches_api import BatchesApi
 from otari._client.api.chat_api import ChatApi
@@ -119,15 +125,17 @@ class AsyncOtariClient(_BaseOtariClient):
             default_headers=default_headers,
         )
         self._timeout = timeout
-        config = Configuration(host=self._gateway_root_url)
+        config = Configuration(host=self._gateway_root_url, retries=no_redirect_retries())
         self._api = ApiClient(config)
         # set_default_header is generated (untyped); seed the per-mode auth header.
         api_any = cast("Any", self._api)
         for name, value in self._default_headers.items():
             api_any.set_default_header(name, value)
-        # HTTPX defaults to retries=0, including environment proxy transports.
-        # MCP's lower-level attempt-count tests guard this safety property.
-        self._http = httpx.AsyncClient(timeout=timeout)
+        # Raw httpx client for the SSE streaming shim and MCP. HTTPX defaults to
+        # retries=0 (including environment proxy transports); MCP tests count
+        # attempts below httpcore's retry loop. Keep the default transport:
+        # supplying a custom one disables environment proxy discovery.
+        self._http = httpx.AsyncClient(timeout=timeout, follow_redirects=False)
 
         self._chat = ChatApi(self._api)
         self._responses = ResponsesApi(self._api)
@@ -494,7 +502,7 @@ class AsyncOtariClient(_BaseOtariClient):
         response = await self._call(fn)
         return OtariResponse(
             data=response.data,
-            request_id=_header_get(response.headers, "X-Otari-Request-ID"),
+            request_id=_header_get(response.headers, REQUEST_ID_HEADER_NAME),
         )
 
     async def _post(
@@ -515,7 +523,7 @@ class AsyncOtariClient(_BaseOtariClient):
         response = await self._http.post(
             url, headers=self._default_headers, json=json, data=data, files=files
         )
-        if response.status_code >= 400:
+        if response.status_code >= 300:
             raise self._map_streaming_response(response, response.content)
         return response
 
@@ -548,11 +556,11 @@ class AsyncOtariClient(_BaseOtariClient):
             **self._default_headers,
         }
         async with self._http.stream("POST", url, json=body, headers=headers) as response:
-            if response.status_code >= 400:
+            if response.status_code >= 300:
                 raw = await response.aread()
                 raise self._map_streaming_response(response, raw)
             if stream is not None:
-                stream._set_request_id(_header_get(response.headers, "X-Otari-Request-ID"))
+                stream._set_request_id(_header_get(response.headers, REQUEST_ID_HEADER_NAME))
             async for chunk in aiter_sse(response, kind):
                 yield chunk
 

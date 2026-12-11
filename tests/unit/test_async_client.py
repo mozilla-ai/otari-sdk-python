@@ -78,7 +78,7 @@ class TestInference:
         mock_rest(
             status=200,
             body=RESPONSES_RESPONSE,
-            headers={"X-Otari-Request-ID": "req-async-response-123"},
+            headers={"Otari-Request-ID": "req-async-response-123"},
         )
         client = AsyncOtariClient(api_base="http://localhost:8000", api_key="vk")
 
@@ -111,11 +111,24 @@ class TestInference:
         assert result.id == "msg-1"
         assert mock.last.url.endswith("/api/v1/messages")
 
+    async def test_message_serializes_container(self, mock_rest: Any) -> None:
+        mock = mock_rest(status=200, body=MESSAGE_RESPONSE)
+        client = AsyncOtariClient(api_base="http://localhost:8000", api_key="vk")
+
+        await client.message(
+            model="anthropic:claude-5-sonnet",
+            messages=[{"role": "user", "content": "Hi"}],
+            max_tokens=8,
+            container="container_123",
+        )
+
+        assert mock.last.json_body["container"] == "container_123"
+
     async def test_message_with_response_metadata_exposes_request_id(self, mock_rest: Any) -> None:
         mock_rest(
             status=200,
             body=MESSAGE_RESPONSE,
-            headers={"x-otari-request-id": "req-async-message-123"},
+            headers={"otari-request-id": "req-async-message-123"},
         )
         client = AsyncOtariClient(api_base="http://localhost:8000", api_key="vk")
 
@@ -204,7 +217,7 @@ class TestStreaming:
                 200,
                 headers={
                     "content-type": "text/event-stream",
-                    "X-Otari-Request-ID": "req-async-response-stream-123",
+                    "Otari-Request-ID": "req-async-response-stream-123",
                 },
                 content=_sse(event),
             )
@@ -230,7 +243,7 @@ class TestStreaming:
                 200,
                 headers={
                     "content-type": "text/event-stream",
-                    "X-Otari-Request-ID": "req-async-stream-123",
+                    "Otari-Request-ID": "req-async-stream-123",
                 },
                 content=_sse(event),
             )
