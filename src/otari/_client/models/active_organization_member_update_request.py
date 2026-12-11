@@ -25,11 +25,10 @@ from pydantic_core import to_jsonable_python
 
 class ActiveOrganizationMemberUpdateRequest(BaseModel):
     """
-    ActiveOrganizationMemberUpdateRequest
+    What an owner or admin may change about a member.  Not their status: a status is the result of an act, so each direction is its own request. Removal ends a membership, restoring brings one back, and the holder accepts their own invitation.  NOTE: Extra fields are refused rather than ignored, so a caller still sending a status is told rather than answered with a change that did not happen.
     """ # noqa: E501
     role: Optional[StrictStr] = None
-    status: Optional[StrictStr] = None
-    __properties: ClassVar[List[str]] = ["role", "status"]
+    __properties: ClassVar[List[str]] = ["role"]
 
     @field_validator('role')
     def role_validate_enum(cls, value):
@@ -39,16 +38,6 @@ class ActiveOrganizationMemberUpdateRequest(BaseModel):
 
         if value not in set(['owner', 'admin', 'member', 'viewer']):
             raise ValueError("must be one of enum values ('owner', 'admin', 'member', 'viewer')")
-        return value
-
-    @field_validator('status')
-    def status_validate_enum(cls, value):
-        """Validates the enum"""
-        if value is None:
-            return value
-
-        if value not in set(['active', 'suspended']):
-            raise ValueError("must be one of enum values ('active', 'suspended')")
         return value
 
     model_config = ConfigDict(
@@ -95,11 +84,6 @@ class ActiveOrganizationMemberUpdateRequest(BaseModel):
         if self.role is None and "role" in self.model_fields_set:
             _dict['role'] = None
 
-        # set to None if status (nullable) is None
-        # and model_fields_set contains the field
-        if self.status is None and "status" in self.model_fields_set:
-            _dict['status'] = None
-
         return _dict
 
     @classmethod
@@ -112,8 +96,7 @@ class ActiveOrganizationMemberUpdateRequest(BaseModel):
             return cls.model_validate(obj)
 
         _obj = cls.model_validate({
-            "role": obj.get("role"),
-            "status": obj.get("status")
+            "role": obj.get("role")
         })
         return _obj
 
