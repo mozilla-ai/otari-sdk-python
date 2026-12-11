@@ -31,6 +31,10 @@ from tests.unit.test_client import (
     CHAT_RESPONSE,
     COUNT_TOKENS_RESPONSE,
     EMBEDDING_RESPONSE,
+    FILE_DELETE_RESPONSE,
+    FILE_LIST_PAGE_WITH_MORE,
+    FILE_LIST_RESPONSE,
+    FILE_OBJECT,
     IMAGE_RESPONSE,
     MESSAGE_RESPONSE,
     MODELS_RESPONSE,
@@ -319,6 +323,115 @@ class TestAudio:
         request = route.calls.last.request
         assert request.headers["content-type"].startswith("multipart/form-data")
         assert b'name="file"' in request.content
+
+
+class TestFiles:
+    @respx.mock
+    async def test_upload_file_sends_multipart_bytes(self) -> None:
+        route = respx.post("http://localhost:8000/api/v1/files").mock(
+            return_value=httpx.Response(200, json=FILE_OBJECT)
+        )
+        client = AsyncOtariClient(
+            api_base="http://localhost:8000", api_key="vk"
+        )
+
+        result = await client.upload_file(
+            file=b"PDF-CONTENT",
+            filename="report.pdf",
+            content_type="application/pdf",
+        )
+
+        assert result == FILE_OBJECT
+        request = route.calls.last.request
+        assert request.headers["otari-key"] == "Bearer vk"
+        assert request.headers["content-type"].startswith("multipart/form-data")
+        assert b'name="file"; filename="report.pdf"' in request.content
+        assert b"Content-Type: application/pdf" in request.content
+        assert b"PDF-CONTENT" in request.content
+
+    async def test_list_files_returns_data(self, mock_rest: Any) -> None:
+        mock = mock_rest(status=200, body=FILE_LIST_RESPONSE)
+        client = AsyncOtariClient(
+            api_base="http://localhost:8000", api_key="vk"
+        )
+
+        result = await client.list_files(purpose="user_data")
+
+        assert result == FILE_LIST_RESPONSE
+        assert mock.last.url.endswith("/api/v1/files?purpose=user_data")
+
+    async def test_list_files_exposes_pagination(self, mock_rest: Any) -> None:
+        mock = mock_rest(status=200, body=FILE_LIST_PAGE_WITH_MORE)
+        client = AsyncOtariClient(api_base="http://localhost:8000", api_key="vk")
+
+        page = await client.list_files(limit=1, after="file-prev", order="desc")
+
+        assert page["has_more"] is True
+        assert page["last_id"] == "file-abc123"
+        assert mock.last.url.endswith("/api/v1/files?limit=1&after=file-prev&order=desc")
+
+    async def test_retrieve_file_returns_metadata(self, mock_rest: Any) -> None:
+        mock = mock_rest(status=200, body=FILE_OBJECT)
+        client = AsyncOtariClient(
+            api_base="http://localhost:8000", api_key="vk"
+        )
+
+        result = await client.retrieve_file("file-abc123")
+
+        assert result == FILE_OBJECT
+        assert mock.last.url.endswith("/api/v1/files/file-abc123")
+
+    @respx.mock
+    async def test_download_file_returns_raw_bytes(self) -> None:
+        route = respx.get("http://localhost:8000/api/v1/files/file-abc123/content").mock(
+            return_value=httpx.Response(
+                200,
+                headers={"content-type": "application/pdf"},
+                content=b"PDF-CONTENT",
+            )
+        )
+        client = AsyncOtariClient(
+            api_base="http://localhost:8000", api_key="vk"
+        )
+
+        result = await client.download_file("file-abc123")
+
+        assert result == b"PDF-CONTENT"
+        assert route.calls.last.request.headers["otari-key"] == "Bearer vk"
+
+    @respx.mock
+    async def test_delete_file_returns_confirmation(self) -> None:
+        route = respx.delete("http://localhost:8000/api/v1/files/file-abc123").mock(
+            return_value=httpx.Response(200, json=FILE_DELETE_RESPONSE)
+        )
+        client = AsyncOtariClient(api_base="http://localhost:8000", api_key="vk")
+
+        result = await client.delete_file("file-abc123")
+
+        assert result == FILE_DELETE_RESPONSE
+        assert route.calls.last.request.headers["otari-key"] == "Bearer vk"
+
+    @respx.mock
+    async def test_download_file_maps_errors(self) -> None:
+        respx.get("http://localhost:8000/api/v1/files/missing/content").mock(
+            return_value=httpx.Response(404, json={"detail": "File not found"})
+        )
+        client = AsyncOtariClient(api_base="http://localhost:8000", api_key="vk")
+
+        with pytest.raises(ModelNotFoundError, match="File not found"):
+            await client.download_file("missing")
+
+    @respx.mock
+    async def test_download_file_does_not_return_redirect_body(self) -> None:
+        respx.get("http://localhost:8000/api/v1/files/file-abc123/content").mock(
+            return_value=httpx.Response(
+                302, headers={"location": "https://elsewhere.example/x"}, content=b"moved"
+            )
+        )
+        client = AsyncOtariClient(api_base="http://localhost:8000", api_key="vk")
+
+        with pytest.raises(OtariError):
+            await client.download_file("file-abc123")
 
 
 class TestControlPlane:
