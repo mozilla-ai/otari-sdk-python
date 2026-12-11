@@ -18,7 +18,7 @@ import re  # noqa: F401
 import json
 
 from datetime import datetime
-from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr
+from pydantic import BaseModel, ConfigDict, Field, StrictBool, StrictInt, StrictStr, field_validator
 from typing import Any, ClassVar, Dict, List, Optional
 from uuid import UUID
 from otari._client.models.member_attribution_public import MemberAttributionPublic
@@ -29,13 +29,14 @@ from pydantic_core import to_jsonable_python
 
 class ActiveOrganizationMemberPublic(BaseModel):
     """
-    A member row joined to the identity behind it, as the roster shows it.  Field-for-field the platform's shape, so the ported roster page is not rewritten around a new contract, except that ``email`` is nullable here (a local operator identity has no sign-in address).  ``invitation_id`` and ``invitation_expires_at`` name an ``invited`` row's current invitation, which may have expired, so the roster can offer to revoke or reissue it.  ``is_sso_account`` records how the account came about, not whether the connection still admits it: an organization that repoints or drops its connection leaves the account provisioned by one and unable to sign in.  ``attribution_user_id`` is the addition the platform has no counterpart for. Keys, budgets, and usage attach to the gateway's string-keyed ``users`` row, not to this UUID identity, so this carries the ``user_id`` a caller passes to when minting a key for this member. It is null when no usable row exists (nobody minted one, or it was soft-deleted through soft-deleted), which is the signal not to offer this member as a key owner: key creation would refuse. How the two ids converge is the open question in otari-ai#1727; this field is the join until it is answered, and is what lets either answer land without the dashboard changing.
+    A member row joined to the identity behind it, as a member list shows it.  Field-for-field the platform's shape, so the ported member page is not rewritten around a new contract, except that ``email`` is nullable here (a local operator identity has no sign-in address).  ``invitation_id`` and ``invitation_expires_at`` name an ``invited`` row's current invitation, which may have expired, so a caller can offer to revoke or reissue it.  ``is_sso_account`` records how the account came about, not whether the connection still admits it: an organization that repoints or drops its connection leaves the account provisioned by one and unable to sign in.  ``ended_reason`` says why a membership ended, and is null where the caller does not manage the organization. Withheld rather than zeroed, because a null would otherwise read as a membership nobody removed, and because it says that a named person refused an invitation.  ``attribution_user_id`` is the addition the platform has no counterpart for. Keys, budgets, and usage attach to the gateway's string-keyed ``users`` row, not to this UUID identity, so this carries the ``user_id`` a caller passes to when minting a key for this member. It is null when no usable row exists (nobody minted one, or it was soft-deleted through soft-deleted), which is the signal not to offer this member as a key owner: key creation would refuse. How the two ids converge is the open question in otari-ai#1727; this field is the join until it is answered, and is what lets either answer land without the dashboard changing.
     """ # noqa: E501
     attribution: Optional[MemberAttributionPublic] = None
     attribution_user_id: Optional[StrictStr] = None
     avatar_face: Optional[StrictInt] = Field(default=None, description="The preset avatar face this member picked, or null when they have picked none.")
     created_at: datetime
     email: Optional[StrictStr] = None
+    ended_reason: Optional[StrictStr] = Field(default=None, description="Why this membership grants nothing, for a caller who manages the organization. Null for a membership that has not ended, and for every caller who does not manage it.")
     full_name: Optional[StrictStr] = None
     invitation_expires_at: Optional[datetime] = Field(default=None, description="When the invitation in invitation_id expires, or expired. Null when there is none.")
     invitation_id: Optional[UUID] = None
@@ -46,7 +47,17 @@ class ActiveOrganizationMemberPublic(BaseModel):
     updated_at: Optional[datetime] = None
     user_id: Optional[UUID] = None
     workspaces: Optional[List[MemberWorkspacePlacementPublic]] = None
-    __properties: ClassVar[List[str]] = ["attribution", "attribution_user_id", "avatar_face", "created_at", "email", "full_name", "invitation_expires_at", "invitation_id", "is_sso_account", "organization_member_id", "role", "status", "updated_at", "user_id", "workspaces"]
+    __properties: ClassVar[List[str]] = ["attribution", "attribution_user_id", "avatar_face", "created_at", "email", "ended_reason", "full_name", "invitation_expires_at", "invitation_id", "is_sso_account", "organization_member_id", "role", "status", "updated_at", "user_id", "workspaces"]
+
+    @field_validator('ended_reason')
+    def ended_reason_validate_enum(cls, value):
+        """Validates the enum"""
+        if value is None:
+            return value
+
+        if value not in set(['invitation_declined', 'invitation_revoked', 'removed_by_admin']):
+            raise ValueError("must be one of enum values ('invitation_declined', 'invitation_revoked', 'removed_by_admin')")
+        return value
 
     model_config = ConfigDict(
         validate_by_name=True,
@@ -117,6 +128,11 @@ class ActiveOrganizationMemberPublic(BaseModel):
         if self.email is None and "email" in self.model_fields_set:
             _dict['email'] = None
 
+        # set to None if ended_reason (nullable) is None
+        # and model_fields_set contains the field
+        if self.ended_reason is None and "ended_reason" in self.model_fields_set:
+            _dict['ended_reason'] = None
+
         # set to None if full_name (nullable) is None
         # and model_fields_set contains the field
         if self.full_name is None and "full_name" in self.model_fields_set:
@@ -164,6 +180,7 @@ class ActiveOrganizationMemberPublic(BaseModel):
             "avatar_face": obj.get("avatar_face"),
             "created_at": obj.get("created_at"),
             "email": obj.get("email"),
+            "ended_reason": obj.get("ended_reason"),
             "full_name": obj.get("full_name"),
             "invitation_expires_at": obj.get("invitation_expires_at"),
             "invitation_id": obj.get("invitation_id"),
