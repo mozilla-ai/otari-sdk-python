@@ -43,8 +43,8 @@ class ActivationAttemptPublic(BaseModel):
         if value is None:
             return value
 
-        if value not in set(['invalid_request', 'configuration', 'policy', 'upstream', 'timeout', 'internal']):
-            raise ValueError("must be one of enum values ('invalid_request', 'configuration', 'policy', 'upstream', 'timeout', 'internal')")
+        if value not in set(['invalid_request', 'configuration', 'funding', 'policy', 'upstream', 'timeout', 'internal']):
+            raise ValueError("must be one of enum values ('invalid_request', 'configuration', 'funding', 'policy', 'upstream', 'timeout', 'internal')")
         return value
 
     @field_validator('status')
