@@ -115,7 +115,9 @@ class TestMCP:
         assert isinstance(result, CallToolResult)
         # Generated content models materialize absent nullable metadata as None.
         expected_content = [{**native["content"][0], "annotations": None, "_meta": None}]
-        assert result.to_dict() == {**native, "content": expected_content}
+        # The generated CallToolResult keeps only declared fields; unknown vendor keys are dropped.
+        expected = {key: value for key, value in native.items() if key != "vendor"}
+        assert result.to_dict() == {**expected, "content": expected_content}
         assert result.is_error is is_error
         assert route.call_count == 1
         request = route.calls[0].request
@@ -185,6 +187,34 @@ class TestMCP:
         assert caught.value.code == "mcp_server_not_found"
         assert caught.value.request_id == "req_discovery"
         assert caught.value.execution_state == "not_started"
+        assert route.call_count == 1
+
+    async def test_sign_in_url_is_exposed_but_not_in_message(self, client):
+        body = {
+            "detail": "Sign in to this MCP server first", "code": "mcp_sign_in_required",
+            "execution_state": "not_started", "request_id": "req_sign_in",
+            "sign_in_url": "https://gateway.example.test/sign-in/abc",
+        }
+        with respx.mock as router:
+            router.post(f"{BASE}/api/v1/mcp/execute").respond(403, json=body)
+            with pytest.raises(MCPError) as caught:
+                await execute(client)
+        assert caught.value.sign_in_url == body["sign_in_url"]
+        assert body["sign_in_url"] not in str(caught.value)
+        assert not isinstance(caught.value, MCPOutcomeUnknownError)
+
+    @pytest.mark.parametrize("body", ["not json", "null", "[]", '{"server_id": "not-a-uuid"}'])
+    async def test_malformed_discovery_is_typed_error(self, client, body):
+        with respx.mock as router:
+            route = router.get(f"{BASE}/api/v1/mcp/servers/{SERVER}/tools").respond(
+                200, text=body, headers={"X-Otari-Request-ID": "req_header"},
+            )
+            with pytest.raises(MCPError) as caught:
+                await discover(client)
+        assert not isinstance(caught.value, MCPOutcomeUnknownError)
+        assert caught.value.execution_state == "not_started"
+        assert caught.value.request_id == "req_header"
+        assert caught.value.__suppress_context__
         assert route.call_count == 1
 
     @pytest.mark.parametrize("failure", [

@@ -54,7 +54,22 @@ def _check_response(response: httpx.Response, *, executing: bool) -> None:
         request_id=body.request_id,
         status_code=response.status_code,
         retry_after=response.headers.get("Retry-After"),
+        sign_in_url=body.sign_in_url,
     )
+
+
+def _discovery_result(response: httpx.Response) -> McpToolsResponse:
+    _check_response(response, executing=False)
+    try:
+        return McpToolsResponse.model_validate(response.json())
+    except ValueError:
+        # Discovery never executes a tool, so a malformed catalog is not_started.
+        raise MCPError(
+            "MCP discovery returned a malformed catalog",
+            execution_state="not_started",
+            status_code=response.status_code,
+            request_id=response.headers.get("X-Otari-Request-ID"),
+        ) from None
 
 
 def _execution_body(
@@ -108,8 +123,7 @@ class MCP:
             )
         except httpx.RequestError:
             raise MCPError("MCP discovery transport failed", execution_state="not_started") from None
-        _check_response(response, executing=False)
-        return McpToolsResponse.model_validate(response.json())
+        return _discovery_result(response)
 
     def execute(
         self,
@@ -159,8 +173,7 @@ class AsyncMCP:
             )
         except httpx.RequestError:
             raise MCPError("MCP discovery transport failed", execution_state="not_started") from None
-        _check_response(response, executing=False)
-        return McpToolsResponse.model_validate(response.json())
+        return _discovery_result(response)
 
     async def execute(
         self,

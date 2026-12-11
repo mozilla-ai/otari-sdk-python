@@ -49,7 +49,9 @@ class MCPError(OtariError):
     still be available from its response header.
     ``execution_state`` is conservative: ``outcome_unknown`` means the remote
     tool may already have run; ``completed`` preserves a known completed
-    execution. No state triggers an SDK retry.
+    execution. No state triggers an SDK retry. ``sign_in_url`` is set with
+    ``mcp_sign_in_required``: a short-lived link that starts the key's user's
+    own sign-in to the server. It is never included in the message.
     """
 
     def __init__(
@@ -61,12 +63,14 @@ class MCPError(OtariError):
         request_id: str | None = None,
         status_code: int | None = None,
         retry_after: str | None = None,
+        sign_in_url: str | None = None,
     ) -> None:
         super().__init__(message, status_code=status_code, provider_name="gateway")
         self.code = code
         self.execution_state = execution_state
         self.request_id = request_id
         self.retry_after = retry_after
+        self.sign_in_url = sign_in_url
 
 
 class MCPOutcomeUnknownError(MCPError):
