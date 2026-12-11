@@ -300,13 +300,20 @@ uploaded = client.upload_file(
     content_type="application/pdf",
 )
 
-files = client.list_files(purpose="user_data")
+page = client.list_files(purpose="user_data", limit=50)
+while True:
+    for item in page["data"]:
+        print(item["id"], item["filename"])
+    if not page["has_more"]:
+        break
+    page = client.list_files(purpose="user_data", limit=50, after=page["last_id"])
+
 metadata = client.retrieve_file(uploaded["id"])
 Path(metadata["filename"]).write_bytes(client.download_file(uploaded["id"]))
 client.delete_file(uploaded["id"])
 ```
 
-The asynchronous client exposes the same methods as coroutines.
+`list_files` returns one page: the gateway's list object with `data`, `has_more`, `first_id` and `last_id`. Pass the previous page's `last_id` as `after` to fetch the next one. The asynchronous client exposes the same methods as coroutines.
 
 ### Batch operations
 

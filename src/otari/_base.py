@@ -257,6 +257,17 @@ def _header_get(headers: Any, name: str) -> str | None:
     return None
 
 
+def _as_dict(result: Any) -> dict[str, Any]:
+    """Flatten a generated response model (including ``anyOf`` wrappers) to a dict."""
+    to_dict = getattr(result, "to_dict", None)
+    if callable(to_dict):
+        result = to_dict()
+    if isinstance(result, dict):
+        return result
+    msg = f"Unexpected response type: {type(result).__name__}"
+    raise TypeError(msg)
+
+
 def _parse_unsupported_provider(detail: str) -> str:
     """Parse the provider name from a gateway 400 detail string.
 

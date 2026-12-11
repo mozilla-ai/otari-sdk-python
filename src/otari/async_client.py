@@ -28,14 +28,15 @@ from __future__ import annotations
 import asyncio
 from functools import cached_property
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
-from urllib.parse import quote
 
 import httpx
 
 from otari._base import (
     REQUEST_ID_HEADER_NAME,
+    _as_dict,
     _BaseOtariClient,
     _header_get,
+    _url_encode,
     build_request,
     no_redirect_retries,
 )
@@ -446,17 +447,35 @@ class AsyncOtariClient(_BaseOtariClient):
         purpose: str | None = None,
         user: str | None = None,
         workspace_id: UUID | None = None,
-    ) -> list[dict[str, Any]]:
-        """List files visible to the authenticated standalone gateway user."""
+        limit: int | None = None,
+        after: str | None = None,
+        order: Literal["asc", "desc"] | None = None,
+    ) -> dict[str, Any]:
+        """List one page of files visible to the authenticated standalone gateway user.
+
+        Returns the gateway's list object, including ``data`` and the pagination
+        fields ``has_more``, ``first_id`` and ``last_id``. To fetch the next page,
+        pass the previous page's ``last_id`` as ``after`` while ``has_more`` is true.
+
+        Args:
+            purpose: Only return files uploaded with this purpose.
+            user: User override accepted by the gateway's master-key flow.
+            workspace_id: Narrow a master-key listing to one workspace.
+            limit: Page size (1 to 1000; the gateway defaults to 100).
+            after: Cursor: the ``id`` of the last file on the previous page.
+            order: Sort order by creation time, ``"asc"`` or ``"desc"``.
+        """
         result = await self._call(
-            lambda: self._files.list_files_v1_files_get(
+            lambda: self._files.files_list_files(
                 user=user,
                 purpose=purpose,
                 workspace_id=workspace_id,
+                limit=limit,
+                after=after,
+                order=order,
             )
         )
-        data = result.get("data", []) if isinstance(result, dict) else []
-        return cast("list[dict[str, Any]]", data)
+        return _as_dict(result)
 
     async def retrieve_file(
         self,
@@ -465,10 +484,8 @@ class AsyncOtariClient(_BaseOtariClient):
         user: str | None = None,
     ) -> dict[str, Any]:
         """Retrieve metadata for a file from a standalone gateway."""
-        result = await self._call(
-            lambda: self._files.get_file_v1_files_file_id_get(file_id, user=user)
-        )
-        return cast("dict[str, Any]", result)
+        result = await self._call(lambda: self._files.files_get_file(file_id, user=user))
+        return _as_dict(result)
 
     async def download_file(
         self,
@@ -476,10 +493,12 @@ class AsyncOtariClient(_BaseOtariClient):
         *,
         user: str | None = None,
     ) -> bytes:
-        """Download raw file bytes from a standalone gateway."""
+        """Download raw file bytes from a standalone gateway.
+
+        The whole file is read into memory; the gateway enforces its upload size limit.
+        """
         params = {"user": user} if user is not None else None
-        encoded_file_id = quote(file_id, safe="")
-        response = await self._get(f"/files/{encoded_file_id}/content", params=params)
+        response = await self._get(f"/files/{_url_encode(file_id)}/content", params=params)
         return response.content
 
     async def delete_file(
@@ -488,11 +507,15 @@ class AsyncOtariClient(_BaseOtariClient):
         *,
         user: str | None = None,
     ) -> dict[str, Any]:
-        """Delete a file from a standalone gateway."""
-        result = await self._call(
-            lambda: self._files.delete_file_v1_files_file_id_delete(file_id, user=user)
-        )
-        return cast("dict[str, Any]", result)
+        """Delete a file from a standalone gateway.
+
+        Uses raw httpx because the generated ``OpenAIFileDeleted`` model rejects
+        the gateway's boolean ``deleted: true`` and the ``anyOf`` wrapper would
+        silently fall back to the Anthropic shape, dropping fields.
+        """
+        params = {"user": user} if user is not None else None
+        response = await self._delete(f"/files/{_url_encode(file_id)}", params=params)
+        return cast("dict[str, Any]", response.json())
 
     # -- Models -------------------------------------------------------------
 
@@ -612,7 +635,20 @@ class AsyncOtariClient(_BaseOtariClient):
         """Issue a non-streaming raw httpx GET, mapping error responses."""
         url = f"{self._base_url}{path}"
         response = await self._http.get(url, headers=self._default_headers, params=params)
-        if response.status_code >= 400:
+        if response.status_code >= 300:
+            raise self._map_streaming_response(response, response.content)
+        return response
+
+    async def _delete(
+        self,
+        path: str,
+        *,
+        params: dict[str, str] | None = None,
+    ) -> httpx.Response:
+        """Issue a non-streaming raw httpx DELETE, mapping error responses."""
+        url = f"{self._base_url}{path}"
+        response = await self._http.delete(url, headers=self._default_headers, params=params)
+        if response.status_code >= 300:
             raise self._map_streaming_response(response, response.content)
         return response
 
