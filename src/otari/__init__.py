@@ -33,6 +33,7 @@ from otari.errors import (
     ModelNotFoundError,
     OtariError,
     RateLimitError,
+    RedirectError,
     UnsupportedCapabilityError,
     UpstreamProviderError,
 )
@@ -58,7 +59,7 @@ from otari.types import (
 try:
     __version__ = version("otari")
 except PackageNotFoundError:
-    __version__ = "0.3.0"
+    __version__ = "0.4.1"
 
 
 __all__ = [
@@ -88,6 +89,7 @@ __all__ = [
     "OtariResponse",
     "OtariStream",
     "RateLimitError",
+    "RedirectError",
     "RerankResponse",
     "TranscriptionResult",
     "UnsupportedCapabilityError",

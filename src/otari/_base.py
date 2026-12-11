@@ -21,6 +21,8 @@ import re
 import urllib.parse
 from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast
 
+import urllib3
+
 from otari._client.exceptions import ApiException
 from otari.errors import (
     AuthenticationError,
@@ -30,6 +32,7 @@ from otari.errors import (
     ModelNotFoundError,
     OtariError,
     RateLimitError,
+    RedirectError,
     UnsupportedCapabilityError,
     UpstreamProviderError,
 )
@@ -40,11 +43,19 @@ if TYPE_CHECKING:
 PROVIDER_NAME = "gateway"
 GATEWAY_HEADER_NAME = "Otari-Key"
 
+# Otari sets these on inference responses. Lookup is case-insensitive, so the casing is documentary.
+REQUEST_ID_HEADER_NAME = "Otari-Request-ID"
+ATTEMPT_ID_HEADER_NAME = "Otari-Attempt-ID"
+
 # Locked phrasing used by the gateway to signal that the selected
 # provider does not support a moderation request.
 _UNSUPPORTED_MODERATION_RE = re.compile(r"does not support (?:multimodal )?moderation")
 
 _DEFAULT_PLATFORM_API_BASE = "https://api.otari.ai"
+
+# Single owner of the API path prefix. Every Otari API path hangs off this root;
+# the generated core's operation paths already carry it.
+API_ROOT = "/api/v1"
 
 _ENV_API_BASE = "GATEWAY_API_BASE"
 _ENV_API_KEY = "GATEWAY_API_KEY"
@@ -106,15 +117,19 @@ class _BaseOtariClient:
             )
             raise ValueError(msg)
 
-        # Ensure the base URL includes /v1 since the gateway expects
-        # OpenAI-compatible paths like /v1/chat/completions.
+        # api_base is an origin. The API root is appended here for the
+        # hand-written request helpers; the generated core carries it in its
+        # own operation paths and so is configured with the bare origin.
         cleaned = raw_base.rstrip("/")
-        api_base_url = cleaned if cleaned.endswith("/v1") else f"{cleaned}/v1"
+        if cleaned.endswith(API_ROOT):
+            msg = (
+                f"api_base must be the gateway origin, without the {API_ROOT} "
+                f"path prefix. Pass {cleaned.removesuffix(API_ROOT).rstrip('/')!r} instead."
+            )
+            raise ValueError(msg)
 
-        self._base_url = api_base_url
-        # The generated core's operation paths already include the ``/v1``
-        # prefix, so the generated ``Configuration.host`` is the gateway root.
-        self._gateway_root_url = api_base_url.removesuffix("/v1")
+        self._gateway_root_url = cleaned
+        self._base_url = f"{self._gateway_root_url}{API_ROOT}"
 
         headers: dict[str, str] = {**(default_headers or {})}
 
@@ -185,6 +200,21 @@ class _BaseOtariClient:
 # ---------------------------------------------------------------------------
 # Module-level helpers
 # ---------------------------------------------------------------------------
+
+_REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+
+
+def no_redirect_retries() -> urllib3.Retry:
+    """Return the retry policy for the generated core: urllib3's default, minus redirects.
+
+    urllib3 drops ``Authorization`` when a redirect leaves the host, but it keeps
+    ``Otari-Key`` and the request body, so following one would hand both to
+    whatever address the response named. With this policy the redirect response
+    comes back instead, and :func:`map_api_exception` raises it as
+    :class:`~otari.errors.RedirectError`.
+    """
+    return urllib3.Retry.DEFAULT.new(redirect=0, raise_on_redirect=False)
+
 
 
 class _FromDict(Protocol):
@@ -286,10 +316,22 @@ def map_api_exception(error: ApiException) -> OtariError:
     status = error.status if isinstance(error.status, int) else 0
     headers = error.headers or {}
     detail = extract_detail(error)
-    correlation_id = _header_get(headers, "x-correlation-id")
+    attempt_id = _header_get(headers, ATTEMPT_ID_HEADER_NAME)
     retry_after = _header_get(headers, "retry-after")
 
-    full = f"{detail} (correlation_id={correlation_id})" if correlation_id else detail
+    full = f"{detail} (attempt_id={attempt_id})" if attempt_id else detail
+
+    if status in _REDIRECT_STATUSES:
+        location = _header_get(headers, "location")
+        target = f" to {location}" if location else ""
+        return RedirectError(
+            f"The gateway answered with a redirect{target}, which the SDK does not follow. "
+            "Set api_base to the address the gateway answers on.",
+            status_code=status,
+            original_error=error,
+            provider_name=PROVIDER_NAME,
+            location=location,
+        )
 
     # Unsupported-capability is surfaced regardless of mode.
     if status == 400 and _UNSUPPORTED_MODERATION_RE.search(detail):
