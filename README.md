@@ -198,12 +198,12 @@ result = client.with_response_metadata.message(
 print(result.request_id, result.data.content)
 ```
 
-For sync and async streams, `stream.request_id` is populated when iteration
-starts, before the first event is yielded.
+Both hosted and standalone self-hosted gateways send this header on Chat,
+Messages, and Responses. The SDK reports `request_id` as `None` if the response
+has no header.
 
-Only a gateway running in platform mode sends this header, so `request_id` is
-`None` when you call a standalone self-hosted gateway. On a stream, `None` also
-means iteration has not opened the response yet.
+For sync and async streams, `stream.request_id` starts as `None`. Iteration
+opens the HTTP response and reads the header before yielding the first event.
 
 ### Embeddings
 
