@@ -31,12 +31,14 @@ responses and typed errors. The same client works against both ways of running O
 
 > New to Otari? The [Otari repo](https://github.com/mozilla-ai/otari) explains what it is and why you would use it.
 
-## Requirements
+## Requirements and installation
+
+### Requirements
 
 - Python 3.11 or newer
 - An Otari gateway to talk to: a hosted [otari.ai](https://otari.ai/) account, or your own [self-hosted gateway](https://github.com/mozilla-ai/otari/blob/main/docs/self-hosted-quickstart.md)
 
-## Installation
+### Installation
 
 ```bash
 pip install otari
@@ -853,7 +855,9 @@ partial output. A Responses `response.failed` event is not an error: it is yield
 
 Timeouts and cancellation have their own error types; see [Timeouts and cancellation](#timeouts-and-cancellation).
 
-## Development
+## Reference and contributing
+
+### Development
 
 Install the project with its development dependencies and run the checks with [uv](https://docs.astral.sh/uv/):
 
@@ -873,7 +877,7 @@ uv run mypy src/
 `src/otari/_client/` is generated from the gateway's OpenAPI spec and is not edited by hand. See
 [AGENTS.md](AGENTS.md) for the architecture and conventions.
 
-## Documentation
+### Documentation
 
 - **[Otari documentation](https://github.com/mozilla-ai/otari/blob/main/docs/index.md)**: what Otari is and how to use it
 - **[Hosted quickstart](https://github.com/mozilla-ai/otari/blob/main/docs/quickstart.md)**: your first request on otari.ai
@@ -881,7 +885,7 @@ uv run mypy src/
 - **[Models](https://github.com/mozilla-ai/otari/blob/main/docs/models.md)** and **[model providers](https://github.com/mozilla-ai/otari/blob/main/docs/model-providers.md)**: model selectors and provider setup
 - **[otari.ai](https://otari.ai/)**: the hosted platform, with key management, usage tracking and cost visibility
 
-## Other SDKs
+### Other SDKs
 
 The same gateway has clients for other languages, with the same hosted and self-hosted modes:
 
@@ -889,12 +893,12 @@ The same gateway has clients for other languages, with the same hosted and self-
 - [Go SDK](https://github.com/mozilla-ai/otari-sdk-go)
 - [Rust SDK](https://github.com/mozilla-ai/otari-sdk-rust)
 
-## Contributing
+### Contributing
 
 We welcome contributions from developers of all skill levels! Please see the
 [Contributing Guide](https://github.com/mozilla-ai/otari/blob/main/CONTRIBUTING.md) or open an issue to discuss
 changes.
 
-## License
+### License
 
 This project is licensed under the Apache License 2.0. See the [LICENSE](LICENSE) file for details.
