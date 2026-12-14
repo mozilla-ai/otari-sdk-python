@@ -39,6 +39,7 @@ from otari.errors import (
     ProviderSetupError,
     RateLimitError,
     RedirectError,
+    StreamingError,
     UnsupportedCapabilityError,
     UpstreamProviderError,
 )
@@ -127,6 +128,7 @@ __all__ = [
     "RedirectError",
     "RerankResponse",
     "ResponseMetadata",
+    "StreamingError",
     "TranscriptionResult",
     "UnsupportedCapabilityError",
     "UpstreamProviderError",

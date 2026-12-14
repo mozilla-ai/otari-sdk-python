@@ -703,10 +703,17 @@ class AsyncOtariClient(_BaseOtariClient):
                 raw = await response.aread()
                 raise self._map_streaming_response(response, raw)
             on_payload: Callable[[str], None] | None = None
+            on_complete: Callable[[], None] | None = None
             if stream is not None:
                 stream._set_response_headers(response.headers)
                 on_payload = partial(stream._observe_event, kind)
-            async for chunk in aiter_sse(response, kind, on_payload):
+                on_complete = stream._complete
+            async for chunk in aiter_sse(
+                response,
+                kind,
+                on_payload,
+                on_complete=on_complete,
+            ):
                 yield chunk
 
     # -- Cleanup ------------------------------------------------------------

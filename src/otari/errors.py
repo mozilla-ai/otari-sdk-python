@@ -298,6 +298,25 @@ class UpstreamProviderError(OtariError):
     default_message = "Upstream provider error"
 
 
+class StreamingError(OtariError):
+    """Raised when a stream fails after the gateway accepted it (HTTP 200 already sent).
+
+    Covers an error event sent inside the stream, a body that ended before the
+    stream's terminator (a truncated response), an event the SDK cannot parse,
+    and a transport failure or timeout while reading the body. Events yielded
+    before the failure are partial output, not a complete response.
+
+    :attr:`message` is only the gateway's ``error.message`` for an error event,
+    or a fixed description otherwise; it never contains raw event payloads.
+    :attr:`code` is the gateway's error code when the error event carried a
+    well-formed one, and :attr:`request_id` is the stream's ``Otari-Request-ID``
+    when the gateway sent one. :attr:`status_code` is ``None``. For a transport
+    failure, :attr:`original_error` (and ``__cause__``) is the ``httpx`` error.
+    """
+
+    default_message = "The stream failed before completion"
+
+
 class GatewayTimeoutError(OtariError):
     """Raised when the gateway times out waiting for the upstream provider (HTTP 504)."""
 
