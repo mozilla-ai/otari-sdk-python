@@ -450,6 +450,9 @@ truncated), an event the SDK cannot parse, or a transport error or timeout while
 reading. Events already yielded are partial output. A Responses
 `response.failed` event is not an error: it is yielded like any other event.
 
+Timeouts and cancellation have their own error types; see
+[Timeouts and cancellation](#timeouts-and-cancellation).
+
 ### Async usage
 
 Every method on `OtariClient` has an asynchronous counterpart on `AsyncOtariClient`. It accepts the same constructor arguments and exposes the same methods, but they are coroutines you `await` (and streams are async iterables):
@@ -503,6 +506,108 @@ async with AsyncOtariClient(api_base="http://localhost:8000") as client:
         messages=[{"role": "user", "content": "Hello!"}],
     )
 ```
+
+### Timeouts and cancellation
+
+By default the SDK sets no timeout of its own. Bound requests with the explicit
+`Timeouts` knobs, in seconds:
+
+| Knob | Applies to | Measured from, to |
+|------|------------|-------------------|
+| `connect` | every request | opening the TCP connection until TLS is established |
+| `headers` | streaming requests | sending the request until the status and headers arrive (falls back to `total` when unset) |
+| `total` | non-streaming requests | sending the request until the body has been read. It never bounds a stream's body |
+| `idle` | streaming body | the longest gap between two received chunks of bytes |
+
+```python
+from otari import OtariClient, RequestOptions, Timeouts
+
+client = OtariClient(
+    api_base="http://localhost:8000",
+    timeout=Timeouts(connect=5, total=60, headers=30, idle=60),
+)
+
+# Per call: set fields override the client's, unset fields inherit, None disables.
+client.embedding(
+    model="openai:text-embedding-3-small",
+    input="hello",
+    request_options=RequestOptions(timeout=Timeouts(total=10)),
+)
+stream = client.completion(
+    model="openai:gpt-4o-mini",
+    messages=[{"role": "user", "content": "Tell me a long story."}],
+    stream=True,
+    request_options=RequestOptions(timeout=Timeouts(idle=None)),
+)
+# RequestOptions(timeout=None) turns every SDK timeout off for that call.
+```
+
+Layering: per-call `request_options` override the client's `Timeouts` field by
+field; every field defaults to unset (inherit) and `None` disables it. Zero,
+negative and non-finite values raise `ValueError` when the `Timeouts` is built.
+Every method accepts `request_options`, including the `with_response_metadata`
+variants and `client.mcp`; it is never sent to the gateway. The control-plane
+client (`client.control_plane`) is not covered: pass the generated
+`_request_timeout` to its methods directly.
+
+The gateway sends a keepalive on open streams every 15 seconds by default (a
+`: keepalive` comment, or a `ping` event on `/messages`), and those bytes reset
+`idle`. Keep `idle` above that interval: 60 seconds is a safe choice. A long wait
+for the first token is therefore not reported as idle.
+
+**What you get when something fires:**
+
+| Source | Raised as |
+|--------|-----------|
+| An SDK knob before the response is usable (`connect`, `headers`, `total`) | `RequestTimeoutError` with `phase` and `timeout` (the configured seconds). It is also a builtin `TimeoutError` |
+| The `idle` knob while reading an open stream | `StreamIdleTimeoutError`: both a `RequestTimeoutError` (`phase="idle"`) and a `StreamingError`, so existing `except StreamingError` code still catches it. The stream never ends quietly |
+| Your own `asyncio.timeout(...)` | your `TimeoutError`, not a `RequestTimeoutError` |
+| Task cancellation (`task.cancel()`) | `asyncio.CancelledError`, unwrapped |
+| Closing a stream yourself (`close()`, `aclose()`, leaving `with` or `async with`) | nothing: the stream stops silently and the connection is closed |
+| The gateway answering HTTP 504 | `GatewayTimeoutError`, which is unrelated to `RequestTimeoutError` |
+| The legacy `timeout=<float>` (below) | unchanged: the raw `httpx` timeout exception, or `StreamingError` once a stream is open |
+
+Native controls compose with the knobs, and whichever fires first wins. With the
+async client, use them as usual:
+
+```python
+import asyncio
+
+async with asyncio.timeout(30):  # your deadline: raises your TimeoutError
+    response = await client.completion(
+        model="openai:gpt-4o-mini",
+        messages=[{"role": "user", "content": "Hello!"}],
+    )
+```
+
+**The legacy `timeout=<float>`.** A plain number (`OtariClient(timeout=30)`)
+keeps exactly its earlier meaning: it is the `httpx` client's timeout, so it
+bounds only the requests the SDK sends through `httpx` (streams, audio, file
+upload, download and delete, and MCP), and it does not bound the generated
+non-streaming calls (chat, responses, messages, embeddings, moderation, rerank,
+images, models, file listing and batches). Its errors are unchanged too. Use
+`Timeouts` to bound those calls; a per-call `RequestOptions` applies on top of
+either form.
+
+**Caveats:**
+
+- Synchronous non-streaming calls use urllib3, which applies `total` to
+  connecting and to each socket read rather than as one wall clock. Waiting for
+  the response headers is bounded exactly, but a body that trickles in slowly
+  can overrun `total` by up to one read interval. urllib3 also retries a
+  timed-out connection (up to three times), and a timed-out read of an
+  idempotent `GET`, so those can take a multiple of the budget. The async client
+  bounds the whole call with `asyncio.timeout`, so its `total` is a wall clock.
+- On the synchronous streaming path, `headers` bounds connecting and waiting for
+  the headers separately (the async client bounds them together).
+- The async client runs non-streaming calls in a worker thread
+  (`asyncio.to_thread`), because the generated core is synchronous. Cancelling
+  the task, or your `asyncio.timeout` firing, returns control at once, but the
+  worker thread keeps the HTTP request running until it finishes. With an
+  explicit `total`, the thread is bounded by the same budget; without one, it
+  runs until the gateway answers.
+- Cancelling or timing out stops the gateway from generating more, but the work
+  it already did may still be charged.
 
 ## Development
 

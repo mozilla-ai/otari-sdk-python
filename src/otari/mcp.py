@@ -14,12 +14,35 @@ from uuid import UUID
 import httpx
 
 from otari._base import build_request
-from otari.errors import MCPError, MCPOutcomeUnknownError
+from otari._timeouts import deadline
+from otari.errors import MCPError, MCPOutcomeUnknownError, RequestTimeoutError
 from otari.types import CallToolResult, McpErrorBody, McpExecuteRequest, McpToolsResponse
 
 if TYPE_CHECKING:
+    from otari._timeouts import RequestOptions, TimeoutPlan
     from otari.async_client import AsyncOtariClient
     from otari.client import OtariClient
+
+
+def _timeout_cause(plan: TimeoutPlan, exc: httpx.RequestError) -> RequestTimeoutError | None:
+    """The :class:`RequestTimeoutError` to chain when an explicit knob fired, else ``None``.
+
+    The MCP error type and execution state never change with the timer: a
+    timeout during ``execute`` is still outcome-unknown, one during
+    ``list_tools`` is still ``not_started``. The cause carries no
+    ``original_error``: the httpx exception references the request, whose body
+    holds the tool arguments.
+    """
+    if not isinstance(exc, httpx.TimeoutException):
+        return None
+    error = plan.httpx_error(exc, stream=False)
+    if error is not None:
+        error.original_error = None
+    return error
+
+
+def _discovery_failed() -> MCPError:
+    return MCPError("MCP discovery transport failed", execution_state="not_started")
 
 
 def _unknown_response(response: httpx.Response | None = None) -> MCPOutcomeUnknownError:
@@ -109,20 +132,24 @@ class MCP:
     def __init__(self, client: OtariClient) -> None:
         self._client = client
 
-    def list_tools(self, mcp_server_id: str | UUID) -> McpToolsResponse:
+    def list_tools(
+        self, mcp_server_id: str | UUID, *, request_options: RequestOptions | None = None
+    ) -> McpToolsResponse:
         """Discover the authorized catalog and the stored-server revision.
 
         Tool annotations are untrusted metadata, not authorization decisions.
         """
         server_id = UUID(str(mcp_server_id))
+        plan = self._client._timeout_plan(request_options)
         try:
             response = self._client._http.get(
                 f"{self._client._base_url}/mcp/servers/{server_id}/tools",
                 headers=self._client._default_headers,
                 follow_redirects=False,
+                timeout=plan.httpx_timeout(stream=False),
             )
-        except httpx.RequestError:
-            raise MCPError("MCP discovery transport failed", execution_state="not_started") from None
+        except httpx.RequestError as exc:
+            raise _discovery_failed() from _timeout_cause(plan, exc)
         return _discovery_result(response)
 
     def execute(
@@ -133,6 +160,7 @@ class MCP:
         arguments: dict[str, Any],
         server_revision: str,
         client_execution_id: str | UUID,
+        request_options: RequestOptions | None = None,
     ) -> CallToolResult:
         """Execute exactly the caller-authorized call with one HTTP attempt.
 
@@ -142,17 +170,22 @@ class MCP:
         Network failures and untyped responses are outcome-unknown; never
         retry automatically or fall back to direct MCP execution.
         A native result with ``is_error=True`` is a definitive result.
+        An explicit timeout (:class:`otari.Timeouts`) that fires is
+        outcome-unknown too, with the :class:`~otari.errors.RequestTimeoutError`
+        as its ``__cause__``.
         """
         body = _execution_body(mcp_server_id, tool_name, arguments, server_revision, client_execution_id)
+        plan = self._client._timeout_plan(request_options)
         try:
             response = self._client._http.post(
                 f"{self._client._base_url}/mcp/execute",
                 json=body,
                 headers=self._client._default_headers,
                 follow_redirects=False,
+                timeout=plan.httpx_timeout(stream=False),
             )
-        except httpx.RequestError:
-            raise _unknown_response() from None
+        except httpx.RequestError as exc:
+            raise _unknown_response() from _timeout_cause(plan, exc)
         return _execution_result(response)
 
 
@@ -162,17 +195,24 @@ class AsyncMCP:
     def __init__(self, client: AsyncOtariClient) -> None:
         self._client = client
 
-    async def list_tools(self, mcp_server_id: str | UUID) -> McpToolsResponse:
+    async def list_tools(
+        self, mcp_server_id: str | UUID, *, request_options: RequestOptions | None = None
+    ) -> McpToolsResponse:
         """Discover the authorized catalog and stored-server revision."""
         server_id = UUID(str(mcp_server_id))
+        plan = self._client._timeout_plan(request_options)
         try:
-            response = await self._client._http.get(
-                f"{self._client._base_url}/mcp/servers/{server_id}/tools",
-                headers=self._client._default_headers,
-                follow_redirects=False,
-            )
-        except httpx.RequestError:
-            raise MCPError("MCP discovery transport failed", execution_state="not_started") from None
+            async with deadline(plan.total_budget()):
+                response = await self._client._http.get(
+                    f"{self._client._base_url}/mcp/servers/{server_id}/tools",
+                    headers=self._client._default_headers,
+                    follow_redirects=False,
+                    timeout=plan.httpx_timeout(stream=False),
+                )
+        except RequestTimeoutError as exc:
+            raise _discovery_failed() from exc
+        except httpx.RequestError as exc:
+            raise _discovery_failed() from _timeout_cause(plan, exc)
         return _discovery_result(response)
 
     async def execute(
@@ -183,6 +223,7 @@ class AsyncMCP:
         arguments: dict[str, Any],
         server_revision: str,
         client_execution_id: str | UUID,
+        request_options: RequestOptions | None = None,
     ) -> CallToolResult:
         """Execute one authorized call, without retries; see :meth:`MCP.execute`.
 
@@ -190,13 +231,18 @@ class AsyncMCP:
         request does not establish whether the remote tool ran.
         """
         body = _execution_body(mcp_server_id, tool_name, arguments, server_revision, client_execution_id)
+        plan = self._client._timeout_plan(request_options)
         try:
-            response = await self._client._http.post(
-                f"{self._client._base_url}/mcp/execute",
-                json=body,
-                headers=self._client._default_headers,
-                follow_redirects=False,
-            )
-        except httpx.RequestError:
-            raise _unknown_response() from None
+            async with deadline(plan.total_budget()):
+                response = await self._client._http.post(
+                    f"{self._client._base_url}/mcp/execute",
+                    json=body,
+                    headers=self._client._default_headers,
+                    follow_redirects=False,
+                    timeout=plan.httpx_timeout(stream=False),
+                )
+        except RequestTimeoutError as exc:
+            raise _unknown_response() from exc
+        except httpx.RequestError as exc:
+            raise _unknown_response() from _timeout_cause(plan, exc)
         return _execution_result(response)

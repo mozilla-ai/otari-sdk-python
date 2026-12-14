@@ -19,12 +19,14 @@ import json
 import os
 import re
 import urllib.parse
-from typing import TYPE_CHECKING, Any, Protocol, TypedDict, TypeVar, cast
+from typing import Any, Protocol, TypedDict, TypeVar, cast
 
+import httpx
 import urllib3
 
 import otari
 from otari._client.exceptions import ApiException
+from otari._timeouts import RequestOptions, TimeoutPlan, Timeouts
 from otari.errors import (
     AuthenticationError,
     BatchNotCompleteError,
@@ -40,9 +42,6 @@ from otari.errors import (
     UnsupportedCapabilityError,
     UpstreamProviderError,
 )
-
-if TYPE_CHECKING:
-    import httpx
 
 PROVIDER_NAME = "gateway"
 API_KEY_HEADER_NAME = "Otari-Key"
@@ -172,6 +171,28 @@ class _BaseOtariClient:
         self._admin_token: str | None = (
             admin_key or os.environ.get(_ENV_ADMIN_KEY) or resolved_platform_token
         )
+
+    # -- Timeouts -----------------------------------------------------------
+
+    def _init_timeouts(self, timeout: float | Timeouts | None) -> float | None:
+        """Record the client's timeout settings; return the legacy value for httpx.
+
+        A :class:`Timeouts` sets the explicit knobs (applied to every
+        transport). Anything else is the legacy ``timeout=`` value, handed
+        unchanged to the raw httpx client and to nothing else.
+        """
+        if isinstance(timeout, Timeouts):
+            self._client_timeouts = timeout
+            legacy = None
+        else:
+            self._client_timeouts = Timeouts()
+            legacy = timeout
+        self._legacy_timeout = httpx.Timeout(legacy)
+        return legacy
+
+    def _timeout_plan(self, request_options: RequestOptions | None) -> TimeoutPlan:
+        """Resolve the timeouts for one call (per-call options over client settings)."""
+        return TimeoutPlan.resolve(self._legacy_timeout, self._client_timeouts, request_options)
 
     # -- Error handling -----------------------------------------------------
 

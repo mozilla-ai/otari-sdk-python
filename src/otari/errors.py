@@ -323,6 +323,55 @@ class GatewayTimeoutError(OtariError):
     default_message = "Gateway timeout waiting for upstream provider"
 
 
+TimeoutPhase = Literal["connect", "headers", "total", "idle"]
+"""Which SDK timeout fired; see :class:`otari.Timeouts`."""
+
+
+class RequestTimeoutError(OtariError, TimeoutError):
+    """Raised when a timeout set through :class:`otari.Timeouts` fires.
+
+    Only the explicit knobs raise it. The legacy ``timeout=<float>`` client
+    option keeps its earlier behavior (an ``httpx`` timeout exception, or
+    :class:`StreamingError` once a stream is open). It is also a builtin
+    :class:`TimeoutError`, but it is unrelated to :class:`GatewayTimeoutError`:
+    that one is the gateway answering HTTP 504, this one is the SDK giving up
+    on its own clock. A caller's own ``asyncio.timeout`` or task cancellation
+    never surfaces as this class.
+
+    Attributes:
+        phase: The knob that fired: ``"connect"``, ``"headers"``, ``"total"``
+            or ``"idle"``.
+        timeout: The configured duration in seconds.
+    """
+
+    default_message = "The request timed out"
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        phase: TimeoutPhase,
+        timeout: float | None,
+        original_error: Exception | None = None,
+        request_id: str | None = None,
+    ) -> None:
+        super().__init__(message, original_error=original_error, request_id=request_id)
+        self.phase: TimeoutPhase = phase
+        self.timeout = timeout
+
+
+class StreamIdleTimeoutError(RequestTimeoutError, StreamingError):
+    """Raised when the ``idle`` knob fires while reading an open stream.
+
+    It is both a :class:`RequestTimeoutError` (``phase == "idle"``) and a
+    :class:`StreamingError`, so code that already catches ``StreamingError``
+    for failures after the stream opened keeps working. Events yielded before
+    it are partial output.
+    """
+
+    default_message = "The stream received no data within the idle timeout"
+
+
 class BatchNotCompleteError(OtariError):
     """Raised when attempting to retrieve results for a batch that is not yet complete (HTTP 409).
 
