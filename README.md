@@ -231,10 +231,14 @@ abandoned streams, and older gateways.
 Streams expose the same `metadata`. For sync and async streams, `stream.request_id`
 and the header fields start as `None`; iteration opens the HTTP response and
 reads the headers before yielding the first event. `stream.metadata.cost` stays
-`CostNotReported` until the terminal usage event (the Chat chunk with usage,
-Messages `message_delta`, or Responses `response.completed`), so read it after
-draining the stream. A stream that errors or is closed early keeps
-`CostNotReported`.
+`CostNotReported` until the stream ends normally after its terminal usage event
+(the Chat chunk with usage, Messages `message_delta`, or Responses
+`response.completed`), so read it after draining the stream. A stream that
+errors, is truncated, or is closed early keeps `CostNotReported`.
+
+These streams are context managers (`with stream:` / `async with stream:`), which
+close the HTTP response when you stop reading early; `stream.close()` and
+`await stream.aclose()` do the same.
 
 To recover the cost of a call after an error or an interrupted stream, look up
 its settlement with `GET /api/v1/usage/requests/{request_id}` (needs the
@@ -438,6 +442,13 @@ Any other code, or none, falls back to the HTTP status, and the code is still ex
 | anything else | `OtariError` | |
 
 A streamed request the gateway refuses before its first chunk raises the same errors.
+
+A stream that fails after it opened raises `StreamingError` while you iterate: an
+error event from the gateway (its `message`, plus `code` when the event carried
+one), a body that ends before the stream's terminator (the response was
+truncated), an event the SDK cannot parse, or a transport error or timeout while
+reading. Events already yielded are partial output. A Responses
+`response.failed` event is not an error: it is yielded like any other event.
 
 ### Async usage
 

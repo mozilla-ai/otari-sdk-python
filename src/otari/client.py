@@ -722,10 +722,17 @@ class OtariClient(_BaseOtariClient):
                 raw = response.read()
                 raise self._map_streaming_response(response, raw)
             on_payload: Callable[[str], None] | None = None
+            on_complete: Callable[[], None] | None = None
             if stream is not None:
                 stream._set_response_headers(response.headers)
                 on_payload = partial(stream._observe_event, kind)
-            yield from iter_sse(response, kind, on_payload)
+                on_complete = stream._complete
+            yield from iter_sse(
+                response,
+                kind,
+                on_payload,
+                on_complete=on_complete,
+            )
 
     # -- Cleanup ------------------------------------------------------------
 

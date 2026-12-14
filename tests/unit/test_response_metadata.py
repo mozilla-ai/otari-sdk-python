@@ -29,7 +29,7 @@ from otari._client.models.chat_completion_chunk import ChatCompletionChunk
 from otari._client.rest import RESTClientObject, RESTResponse
 from otari.async_client import AsyncOtariClient
 from otari.client import OtariClient
-from otari.errors import OtariError
+from otari.errors import OtariError, StreamingError
 from otari.response_metadata import cost_from_body, cost_from_usage, metadata_from_headers
 from tests.unit.conftest import _Urllib3Like
 from tests.unit.test_client import CHAT_RESPONSE, MESSAGE_RESPONSE, RESPONSES_RESPONSE
@@ -520,7 +520,8 @@ class TestStreamMetadata:
             SERVED_BY_HEADERS,
         )
         stream = _open_sync("responses")
-        list(stream)
+        with pytest.raises(StreamingError, match=r"^boom$"):
+            list(stream)
         assert isinstance(stream.metadata.cost, CostNotReported)
         assert stream.metadata.request_id == "req-1"
 

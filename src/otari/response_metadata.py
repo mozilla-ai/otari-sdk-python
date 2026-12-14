@@ -17,6 +17,7 @@ from otari._base import REQUEST_ID_HEADER_NAME, _header_get
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterator
+    from types import TracebackType
 
 _T = TypeVar("_T")
 
@@ -226,6 +227,7 @@ class _StreamMetadataMixin:
 
     request_id: str | None
     metadata: ResponseMetadata
+    _pending_cost: CostReported | None
 
     def _set_request_id(self, request_id: str | None) -> None:
         self.request_id = request_id
@@ -236,9 +238,15 @@ class _StreamMetadataMixin:
         self.request_id = self.metadata.request_id
 
     def _observe_event(self, kind: str, payload: str) -> None:
+        # Held back until the stream ends legitimately: a stream that errors,
+        # is truncated or is closed early must not report a cost as if complete.
         cost = stream_event_cost(kind, payload)
         if cost is not None:
-            self.metadata = replace(self.metadata, cost=cost)
+            self._pending_cost = cost
+
+    def _complete(self) -> None:
+        if self._pending_cost is not None:
+            self.metadata = replace(self.metadata, cost=self._pending_cost)
 
 
 class OtariStream(_StreamMetadataMixin, Generic[_T]):
@@ -247,14 +255,20 @@ class OtariStream(_StreamMetadataMixin, Generic[_T]):
     ``request_id`` and the header fields of ``metadata`` are populated when
     iteration opens the HTTP response, before the first event is yielded. They
     are therefore ``None`` before iteration starts. ``metadata.cost`` stays
-    :class:`CostNotReported` until the terminal usage event arrives; read it
-    after draining the stream. A stream that errors or is closed early keeps
-    :class:`CostNotReported`.
+    :class:`CostNotReported` until the stream ends legitimately after its
+    terminal usage event; read it after draining the stream. A stream that
+    errors, is truncated or is closed early keeps :class:`CostNotReported`.
+
+    A failure after the stream opened (an error event, a truncated body, a
+    transport error or timeout) raises :class:`otari.errors.StreamingError`.
+    Use it as a context manager (``with stream:``) or call :meth:`close` to
+    release the HTTP response when you stop iterating early.
     """
 
     def __init__(self, iterator_factory: Callable[[OtariStream[_T]], Iterator[_T]]) -> None:
         self.request_id: str | None = None
         self.metadata: ResponseMetadata = ResponseMetadata()
+        self._pending_cost = None
         self._iterator = iterator_factory(self)
 
     def __iter__(self) -> OtariStream[_T]:
@@ -264,10 +278,21 @@ class OtariStream(_StreamMetadataMixin, Generic[_T]):
         return next(self._iterator)
 
     def close(self) -> None:
-        """Close the underlying response stream."""
+        """Close the underlying response stream. Safe to call more than once."""
         close = getattr(self._iterator, "close", None)
         if close is not None:
             close()
+
+    def __enter__(self) -> OtariStream[_T]:
+        return self
+
+    def __exit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        self.close()
 
 
 class AsyncOtariStream(_StreamMetadataMixin, Generic[_T]):
@@ -276,9 +301,14 @@ class AsyncOtariStream(_StreamMetadataMixin, Generic[_T]):
     ``request_id`` and the header fields of ``metadata`` are populated when
     iteration opens the HTTP response, before the first event is yielded. They
     are therefore ``None`` before iteration starts. ``metadata.cost`` stays
-    :class:`CostNotReported` until the terminal usage event arrives; read it
-    after draining the stream. A stream that errors or is closed early keeps
-    :class:`CostNotReported`.
+    :class:`CostNotReported` until the stream ends legitimately after its
+    terminal usage event; read it after draining the stream. A stream that
+    errors, is truncated or is closed early keeps :class:`CostNotReported`.
+
+    A failure after the stream opened (an error event, a truncated body, a
+    transport error or timeout) raises :class:`otari.errors.StreamingError`.
+    Use it as a context manager (``async with stream:``) or call :meth:`aclose` to
+    release the HTTP response when you stop iterating early.
     """
 
     def __init__(
@@ -287,6 +317,7 @@ class AsyncOtariStream(_StreamMetadataMixin, Generic[_T]):
     ) -> None:
         self.request_id: str | None = None
         self.metadata: ResponseMetadata = ResponseMetadata()
+        self._pending_cost = None
         self._iterator = iterator_factory(self)
 
     def __aiter__(self) -> AsyncOtariStream[_T]:
@@ -296,7 +327,18 @@ class AsyncOtariStream(_StreamMetadataMixin, Generic[_T]):
         return await self._iterator.__anext__()
 
     async def aclose(self) -> None:
-        """Close the underlying response stream."""
+        """Close the underlying response stream. Safe to call more than once."""
         close = getattr(self._iterator, "aclose", None)
         if close is not None:
             await close()
+
+    async def __aenter__(self) -> AsyncOtariStream[_T]:
+        return self
+
+    async def __aexit__(
+        self,
+        exc_type: type[BaseException] | None,
+        exc: BaseException | None,
+        tb: TracebackType | None,
+    ) -> None:
+        await self.aclose()
