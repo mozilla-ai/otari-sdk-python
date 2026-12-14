@@ -16,6 +16,8 @@ from typing import TYPE_CHECKING, Any
 import pytest
 
 from otari import AsyncOtariClient, OtariClient, RedirectError
+from otari._base import map_api_exception
+from otari._client.exceptions import ApiException
 from otari.control_plane import ControlPlane
 
 if TYPE_CHECKING:
@@ -147,3 +149,16 @@ class TestRedirectIsRefused:
             await client.speech(model="openai:tts-1", input="hi", voice="alloy")
 
         _assert_refused(excinfo.value, gateway)
+
+
+class TestRedirectMessage:
+    def test_message_drops_userinfo_from_location(self) -> None:
+        error = ApiException(status=307, reason="Temporary Redirect", body="")
+        error.headers = {"Location": "https://dummy-user:dummy-pass@other.invalid/api/v1/models"}
+
+        mapped = map_api_exception(error)
+
+        assert isinstance(mapped, RedirectError)
+        assert "dummy-pass" not in str(mapped)
+        assert "dummy-user" not in str(mapped)
+        assert "https://other.invalid/api/v1/models" in str(mapped)

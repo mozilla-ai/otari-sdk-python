@@ -42,6 +42,7 @@ from otari.errors import (
     UnsupportedCapabilityError,
     UpstreamProviderError,
 )
+from otari.types import BatchResult, BatchResultItem
 
 PROVIDER_NAME = "gateway"
 API_KEY_HEADER_NAME = "Otari-Key"
@@ -135,9 +136,10 @@ class _BaseOtariClient:
         # own operation paths and so is configured with the bare origin.
         cleaned = raw_base.rstrip("/")
         if cleaned.endswith(API_ROOT):
+            # The supplied URL is not echoed: it may carry userinfo credentials.
             msg = (
                 f"api_base must be the gateway origin, without the {API_ROOT} "
-                f"path prefix. Pass {cleaned.removesuffix(API_ROOT).rstrip('/')!r} instead."
+                f"path prefix. Remove {API_ROOT} from the end of api_base."
             )
             raise ValueError(msg)
 
@@ -174,9 +176,14 @@ class _BaseOtariClient:
         # ``Otari-Key`` virtual key used for inference. In platform mode the
         # platform token already serves as that bearer; for a self-hosted
         # gateway the caller passes the master key as ``admin_key`` (or via
-        # ``OTARI_ADMIN_KEY``).
+        # ``OTARI_ADMIN_KEY``). The fallback is the mode-scoped
+        # ``self._platform_token`` (None in self-hosted mode), never the raw
+        # ``resolved_platform_token``: the platform token is not used as an
+        # automatic fallback in self-hosted mode, so a hosted token found in the
+        # environment is not sent to a self-hosted gateway (a different host).
+        # An explicit ``admin_key`` or ``OTARI_ADMIN_KEY`` still applies.
         self._admin_token: str | None = (
-            admin_key or os.environ.get(_ENV_ADMIN_KEY) or resolved_platform_token
+            admin_key or os.environ.get(_ENV_ADMIN_KEY) or self._platform_token
         )
 
     # -- Timeouts -----------------------------------------------------------
@@ -346,6 +353,17 @@ def _as_dict(result: Any) -> dict[str, Any]:
     raise TypeError(msg)
 
 
+def _without_userinfo(url: str) -> str:
+    """Return ``url`` with any ``user:password@`` part removed, for messages."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return "<unparseable location>"
+    if "@" not in parts.netloc:
+        return url
+    return urllib.parse.urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+
+
 def _parse_unsupported_provider(detail: str) -> str:
     """Parse the provider name from a gateway 400 detail string.
 
@@ -511,6 +529,24 @@ _INSUFFICIENT_FUNDS_CODES = frozenset({"insufficient_funds", "pricing_required"}
 _MODEL_NOT_FOUND_CODES = frozenset({"model_not_found", "invalid_model"})
 
 
+def batch_result_from(data: Any) -> BatchResult:
+    """Build a :class:`~otari.types.BatchResult` from the generated core's answer.
+
+    The core returns a typed ``BatchResultsResponse`` whose items are models; a
+    plain dict is accepted too. Items are flattened to plain dicts (the shape of
+    ``BatchResultItem.result`` and ``.error``).
+    """
+    raw = data.get("results") if isinstance(data, dict) else getattr(data, "results", None)
+    items: list[BatchResultItem] = []
+    for entry in raw or []:
+        to_dict = getattr(entry, "to_dict", None)
+        row: dict[str, Any] = to_dict() if callable(to_dict) else entry
+        items.append(
+            BatchResultItem(custom_id=row["custom_id"], result=row.get("result"), error=row.get("error"))
+        )
+    return BatchResult(results=items)
+
+
 def map_api_exception(error: ApiException) -> OtariError:
     """Map a generated ``ApiException`` to a typed otari exception.
 
@@ -552,7 +588,8 @@ def map_api_exception(error: ApiException) -> OtariError:
 
     if status in _REDIRECT_STATUSES:
         location = _header_get(headers, "location")
-        target = f" to {location}" if location else ""
+        # The message may be logged, so it never repeats userinfo from the target.
+        target = f" to {_without_userinfo(location)}" if location else ""
         return RedirectError(
             f"The gateway answered with a redirect{target}, which the SDK does not follow. "
             "Set api_base to the address the gateway answers on.",

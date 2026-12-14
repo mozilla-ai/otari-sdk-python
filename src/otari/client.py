@@ -38,6 +38,7 @@ from otari._base import (
     _as_dict,
     _BaseOtariClient,
     _url_encode,
+    batch_result_from,
     build_request,
     no_redirect_retries,
 )
@@ -117,7 +118,8 @@ class OtariClient(_BaseOtariClient):
         platform_token: Platform token for platform mode. Falls back to the
             ``OTARI_AI_TOKEN``.
         admin_key: Master/admin key for the control-plane endpoints. Falls back
-            to ``OTARI_ADMIN_KEY`` (or the platform token in platform mode).
+            to ``OTARI_ADMIN_KEY`` (or the platform token, in platform mode only:
+            the platform token is not used as a fallback in self-hosted mode).
         default_headers: Additional default headers sent with every request.
         timeout: Either the legacy per-request timeout in seconds, which
             applies only to the raw ``httpx`` requests (streams, audio, file
@@ -188,7 +190,8 @@ class OtariClient(_BaseOtariClient):
         if not self._admin_token:
             msg = (
                 "control-plane management requires an admin credential; pass "
-                "admin_key=... (the gateway master key) or use platform_token=..."
+                "admin_key=... or set OTARI_ADMIN_KEY (the gateway master key) for a "
+                "self-hosted gateway, or use platform_token=... for the hosted gateway"
             )
             raise OtariError(msg)
         return ControlPlane(self._gateway_root_url, self._admin_token)
@@ -708,25 +711,13 @@ class OtariClient(_BaseOtariClient):
         Raises:
             BatchNotCompleteError: If the batch is not yet complete (HTTP 409).
         """
-        from otari.types import BatchResult as BatchResultType  # noqa: PLC0415
-        from otari.types import BatchResultItem  # noqa: PLC0415
-
         data = self._call(
             lambda t: self._batches.batches_retrieve_batch_results(
                 batch_id, provider, _request_timeout=t
             ),
             request_options,
         )
-        results = data.get("results", []) if isinstance(data, dict) else []
-        items = [
-            BatchResultItem(
-                custom_id=entry["custom_id"],
-                result=entry.get("result"),
-                error=entry.get("error"),
-            )
-            for entry in results
-        ]
-        return BatchResultType(results=items)
+        return batch_result_from(data)
 
     # -- Internal helpers ---------------------------------------------------
 
