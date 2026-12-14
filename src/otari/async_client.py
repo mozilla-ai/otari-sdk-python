@@ -199,6 +199,7 @@ class AsyncOtariClient(_BaseOtariClient):
         messages: list[dict[str, Any]],
         stream: None = ...,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> ChatCompletion: ...
 
@@ -210,6 +211,7 @@ class AsyncOtariClient(_BaseOtariClient):
         messages: list[dict[str, Any]],
         stream: bool,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> ChatCompletion | AsyncIterator[ChatCompletionChunk]: ...
 
@@ -220,20 +222,26 @@ class AsyncOtariClient(_BaseOtariClient):
         messages: list[dict[str, Any]],
         stream: bool | None = None,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> Any:
         """Create a chat completion.
 
         When ``stream=True``, returns an async iterator of typed
         ``ChatCompletionChunk``; otherwise a typed ``ChatCompletion``.
+
+        ``idempotency_key`` sends an ``Idempotency-Key`` header on a buffered
+        call; see :meth:`otari.OtariClient.completion`. It is rejected with
+        ``ValueError`` for ``stream=True`` or a malformed key, before any I/O.
         """
+        key = self._idempotency_key(idempotency_key, stream=stream)
         body = {"model": model, "messages": messages, **kwargs}
         if stream:
             body["stream"] = True
             return self._stream("/chat/completions", body, "chat", request_options)
         request = build_request(ChatCompletionRequest, body)
         return await self._call(
-            lambda t: self._chat.chat_chat_completions(request, _request_timeout=t),
+            lambda t: self._chat.chat_chat_completions(request, idempotency_key=key, _request_timeout=t),
             request_options,
         )
 
@@ -246,19 +254,25 @@ class AsyncOtariClient(_BaseOtariClient):
         input: Any,  # noqa: A002
         stream: bool | None = None,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> Any:
         """Create a response via the OpenAI-style Responses API.
 
         When ``stream=True``, returns an async iterator of raw event dicts;
         otherwise the parsed response object.
+
+        ``idempotency_key`` sends an ``Idempotency-Key`` header on a buffered
+        call; see :meth:`otari.OtariClient.completion`. It is rejected with
+        ``ValueError`` for ``stream=True`` or a malformed key, before any I/O.
         """
+        key = self._idempotency_key(idempotency_key, stream=stream)
         body = {"model": model, "input": input, **kwargs}
         if stream:
             body["stream"] = True
             return self._stream("/responses", body, "responses", request_options)
         return await self._call(
-            lambda t: self._responses.responses_create_response(body, _request_timeout=t),  # type: ignore[arg-type]
+            lambda t: self._responses.responses_create_response(body, idempotency_key=key, _request_timeout=t),  # type: ignore[arg-type]
             request_options,
         )
 
@@ -272,20 +286,26 @@ class AsyncOtariClient(_BaseOtariClient):
         max_tokens: int,
         stream: bool | None = None,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> Any:
         """Create an Anthropic-style message via the gateway ``/messages`` endpoint.
 
         When ``stream=True``, returns an async iterator of raw event dicts;
         otherwise a typed ``MessageResponse``.
+
+        ``idempotency_key`` sends an ``Idempotency-Key`` header on a buffered
+        call; see :meth:`otari.OtariClient.completion`. It is rejected with
+        ``ValueError`` for ``stream=True`` or a malformed key, before any I/O.
         """
+        key = self._idempotency_key(idempotency_key, stream=stream)
         body = {"model": model, "messages": messages, "max_tokens": max_tokens, **kwargs}
         if stream:
             body["stream"] = True
             return self._stream("/messages", body, "messages", request_options)
         request = build_request(MessagesRequest, body)
         return await self._call(
-            lambda t: self._messages.messages_create_message(request, _request_timeout=t),
+            lambda t: self._messages.messages_create_message(request, idempotency_key=key, _request_timeout=t),
             request_options,
         )
 
@@ -871,6 +891,7 @@ class AsyncOtariClientWithResponseMetadata:
         messages: list[dict[str, Any]],
         stream: Literal[False] | None = None,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> OtariResponse[ChatCompletion]: ...
 
@@ -893,6 +914,7 @@ class AsyncOtariClientWithResponseMetadata:
         messages: list[dict[str, Any]],
         stream: bool | None,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> OtariResponse[ChatCompletion] | AsyncOtariStream[ChatCompletionChunk]: ...
 
@@ -903,9 +925,15 @@ class AsyncOtariClientWithResponseMetadata:
         messages: list[dict[str, Any]],
         stream: bool | None = None,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> OtariResponse[ChatCompletion] | AsyncOtariStream[ChatCompletionChunk]:
-        """Create a chat completion and retain its Otari request ID."""
+        """Create a chat completion and retain its Otari request ID.
+
+        ``idempotency_key`` works as on the plain method; a replay sets
+        ``result.idempotent_replayed``.
+        """
+        key = self._client._idempotency_key(idempotency_key, stream=stream)
         body = {"model": model, "messages": messages, **kwargs}
         if stream:
             body["stream"] = True
@@ -913,7 +941,7 @@ class AsyncOtariClientWithResponseMetadata:
         request = build_request(ChatCompletionRequest, body)
         return await self._client._call_with_response_metadata(
             lambda t: self._client._chat.chat_chat_completions_with_http_info(
-                request, _request_timeout=t
+                request, idempotency_key=key, _request_timeout=t
             ),
             request_options,
         )
@@ -926,6 +954,7 @@ class AsyncOtariClientWithResponseMetadata:
         input: Any,
         stream: Literal[False] | None = None,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> OtariResponse[Any]: ...
 
@@ -948,6 +977,7 @@ class AsyncOtariClientWithResponseMetadata:
         input: Any,
         stream: bool | None,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> OtariResponse[Any] | AsyncOtariStream[dict[str, Any]]: ...
 
@@ -958,16 +988,22 @@ class AsyncOtariClientWithResponseMetadata:
         input: Any,  # noqa: A002
         stream: bool | None = None,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> OtariResponse[Any] | AsyncOtariStream[dict[str, Any]]:
-        """Create an OpenAI-style response and retain its Otari request ID."""
+        """Create an OpenAI-style response and retain its Otari request ID.
+
+        ``idempotency_key`` works as on the plain method; a replay sets
+        ``result.idempotent_replayed``.
+        """
+        key = self._client._idempotency_key(idempotency_key, stream=stream)
         body = {"model": model, "input": input, **kwargs}
         if stream:
             body["stream"] = True
             return self._client._stream_with_response_metadata("/responses", body, "responses", request_options)
         return await self._client._call_with_response_metadata(
             lambda t: self._client._responses.responses_create_response_with_http_info(
-                body, _request_timeout=t  # type: ignore[arg-type]
+                body, idempotency_key=key, _request_timeout=t  # type: ignore[arg-type]
             ),
             request_options,
         )
@@ -981,6 +1017,7 @@ class AsyncOtariClientWithResponseMetadata:
         max_tokens: int,
         stream: Literal[False] | None = None,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> OtariResponse[MessageResponse]: ...
 
@@ -1005,6 +1042,7 @@ class AsyncOtariClientWithResponseMetadata:
         max_tokens: int,
         stream: bool | None,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> OtariResponse[MessageResponse] | AsyncOtariStream[dict[str, Any]]: ...
 
@@ -1016,9 +1054,15 @@ class AsyncOtariClientWithResponseMetadata:
         max_tokens: int,
         stream: bool | None = None,
         request_options: RequestOptions | None = None,
+        idempotency_key: str | None = None,
         **kwargs: Any,
     ) -> OtariResponse[MessageResponse] | AsyncOtariStream[dict[str, Any]]:
-        """Create an Anthropic-style message and retain its Otari request ID."""
+        """Create an Anthropic-style message and retain its Otari request ID.
+
+        ``idempotency_key`` works as on the plain method; a replay sets
+        ``result.idempotent_replayed``.
+        """
+        key = self._client._idempotency_key(idempotency_key, stream=stream)
         body = {"model": model, "messages": messages, "max_tokens": max_tokens, **kwargs}
         if stream:
             body["stream"] = True
@@ -1026,7 +1070,7 @@ class AsyncOtariClientWithResponseMetadata:
         request = build_request(MessagesRequest, body)
         return await self._client._call_with_response_metadata(
             lambda t: self._client._messages.messages_create_message_with_http_info(
-                request, _request_timeout=t
+                request, idempotency_key=key, _request_timeout=t
             ),
             request_options,
         )

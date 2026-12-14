@@ -166,6 +166,8 @@ class MCP:
 
         The application owns approval, edited arguments, rejection and
         cancellation. ``client_execution_id`` is correlation, NOT idempotency.
+        MCP execution has no replay: ``idempotency_key`` exists only on the
+        buffered chat, messages and responses calls.
         Persist discovery's ``server_revision`` with the authorized call.
         Network failures and untyped responses are outcome-unknown; never
         retry automatically or fall back to direct MCP execution.
