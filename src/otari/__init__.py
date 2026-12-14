@@ -39,7 +39,15 @@ from otari.errors import (
     UnsupportedCapabilityError,
     UpstreamProviderError,
 )
-from otari.response_metadata import AsyncOtariStream, OtariResponse, OtariStream
+from otari.response_metadata import (
+    AsyncOtariStream,
+    Cost,
+    CostNotReported,
+    CostReported,
+    OtariResponse,
+    OtariStream,
+    ResponseMetadata,
+)
 from otari.types import (
     BatchRequestItem,
     BatchResult,
@@ -84,6 +92,9 @@ __all__ = [
     "ChatCompletion",
     "ChatCompletionChunk",
     "ControlPlane",
+    "Cost",
+    "CostNotReported",
+    "CostReported",
     "CreateBatchParams",
     "CreateEmbeddingResponse",
     "ExecutionState",
@@ -109,6 +120,7 @@ __all__ = [
     "RateLimitError",
     "RedirectError",
     "RerankResponse",
+    "ResponseMetadata",
     "TranscriptionResult",
     "UnsupportedCapabilityError",
     "UpstreamProviderError",

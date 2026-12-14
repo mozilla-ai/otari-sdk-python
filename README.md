@@ -187,23 +187,59 @@ print(message.content)
 
 ### Response metadata
 
-Use `with_response_metadata` to access the gateway's `Otari-Request-ID`:
+Use `with_response_metadata` to get diagnostics for an individual call on Chat,
+Messages, and Responses. Each result carries a `ResponseMetadata` built only
+from that call's HTTP response; the client keeps no "last response" state.
 
 ```python
+from otari import CostReported
+
 result = client.with_response_metadata.message(
     model="anthropic:claude-3-5-sonnet",
     messages=[{"role": "user", "content": "Hello!"}],
     max_tokens=256,
 )
-print(result.request_id, result.data.content)
+meta = result.metadata
+print(meta.request_id, meta.provider, meta.model, meta.attempt_count)
+if isinstance(meta.cost, CostReported):
+    print(meta.cost.cost_usd, meta.cost.pricing_source)
 ```
 
-Both hosted and standalone self-hosted gateways send this header on Chat,
-Messages, and Responses. The SDK reports `request_id` as `None` if the response
-has no header.
+| Field | Source | Type |
+|---|---|---|
+| `request_id` | `Otari-Request-ID` header | `str \| None` |
+| `provider` | `Otari-Provider`: the provider instance name (for example `azure-eu`), not necessarily the provider type | `str \| None` |
+| `model` | `Otari-Model`: the model sent to the provider (omitted for model names that are not printable ASCII) | `str \| None` |
+| `attempt_count` | `Otari-Attempt-Count`: candidates sent the request | `int \| None` |
+| `fallback` | `Otari-Fallback` | `bool \| None` |
+| `deployment_paid` | `Otari-Deployment-Paid` | `bool \| None` |
+| `duration_ms` | `Otari-Response-Duration-Ms` (for a stream, the time until it opened) | `int \| None` |
+| `cost` | the body's `usage.cost_usd`, `usage.pricing_source`, `usage.tool_cost_usd` | `CostReported \| CostNotReported` |
 
-For sync and async streams, `stream.request_id` starts as `None`. Iteration
-opens the HTTP response and reads the header before yielding the first event.
+A field is `None` when the gateway did not send it or sent a value the SDK
+could not parse. **Absent is not zero**: `None` never means `0` or `False`.
+Standalone and non-Otari servers may send none of these headers; the call still
+succeeds. `result.request_id` is kept and equals `result.metadata.request_id`.
+
+`cost` is `CostReported` only when the gateway reported both a six-decimal
+`cost_usd` and a `pricing_source`. Amounts stay strings (no float conversion);
+`"0.000000"` is a reported zero. `CostNotReported` means the response carried no
+inline cost. **It is not the same as "unpriced"**: the gateway also omits inline
+cost for estimates, missing provider usage, failed attaches, errored or
+abandoned streams, and older gateways.
+
+Streams expose the same `metadata`. For sync and async streams, `stream.request_id`
+and the header fields start as `None`; iteration opens the HTTP response and
+reads the headers before yielding the first event. `stream.metadata.cost` stays
+`CostNotReported` until the terminal usage event (the Chat chunk with usage,
+Messages `message_delta`, or Responses `response.completed`), so read it after
+draining the stream. A stream that errors or is closed early keeps
+`CostNotReported`.
+
+To recover the cost of a call after an error or an interrupted stream, look up
+its settlement with `GET /api/v1/usage/requests/{request_id}` (needs the
+`usage:read` scope). A 404 there can mean not settled yet, unknown, or not
+visible to your key.
 
 ### Embeddings
 
