@@ -16,12 +16,11 @@ Example::
     print(response.choices[0].message.content)
 """
 
-from importlib.metadata import PackageNotFoundError, version
-
 # Gateway/spec version the generated core was built from, stamped into the core by
 # the gateway codegen pipeline. Surfaced here so callers can check which gateway
 # spec this SDK targets (see https://github.com/mozilla-ai/otari spec compatibility).
 from otari._client._spec_version import __spec_version__ as __spec_version__
+from otari._version import __version__ as __version__
 from otari.async_client import AsyncOtariClient
 from otari.client import OtariClient
 from otari.control_plane import ControlPlane
@@ -64,12 +63,6 @@ from otari.types import (
     RerankResponse,
     TranscriptionResult,
 )
-
-try:
-    __version__ = version("otari")
-except PackageNotFoundError:
-    __version__ = "0.74.0"
-
 
 __all__ = [
     "AsyncOtariClient",

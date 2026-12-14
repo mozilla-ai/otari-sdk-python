@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast
 import urllib3
 
 from otari._client.exceptions import ApiException
+from otari._version import __version__
 from otari.errors import (
     AuthenticationError,
     BatchNotCompleteError,
@@ -42,6 +43,7 @@ if TYPE_CHECKING:
 
 PROVIDER_NAME = "gateway"
 API_KEY_HEADER_NAME = "Otari-Key"
+USER_AGENT = f"otari-python/{__version__}"
 
 # Otari sets these on inference responses. Lookup is case-insensitive, so the casing is documentary.
 REQUEST_ID_HEADER_NAME = "Otari-Request-ID"
@@ -124,7 +126,9 @@ class _BaseOtariClient:
         self._gateway_root_url = cleaned
         self._base_url = f"{self._gateway_root_url}{API_ROOT}"
 
-        headers: dict[str, str] = {**(default_headers or {})}
+        headers = {"User-Agent": USER_AGENT}
+        for name, value in (default_headers or {}).items():
+            headers["User-Agent" if name.lower() == "user-agent" else name] = value
 
         # Auth resolution (same logic as TS SDK / Python GatewayProvider):
         # 1. Explicit platform_token -> platform mode (Bearer Authorization)

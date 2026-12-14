@@ -17,7 +17,7 @@ import httpx
 import pytest
 import respx
 
-from otari import OtariResponse, OtariStream
+from otari import OtariResponse, OtariStream, __version__
 from otari._client.models.chat_completion import ChatCompletion
 from otari._client.models.chat_completion_chunk import ChatCompletionChunk
 from otari.client import OtariClient
@@ -225,6 +225,19 @@ class TestCompletion:
         assert body["model"] == "openai:gpt-4o-mini"
         assert body["temperature"] == 0.5
         assert mock.last.headers.get("Otari-Key") == "Bearer vk"
+        assert mock.last.headers.get("User-Agent") == f"otari-python/{__version__}"
+
+    def test_custom_user_agent_is_case_insensitive(self, mock_rest: Any) -> None:
+        mock = mock_rest(status=200, body=CHAT_RESPONSE)
+        client = OtariClient(
+            api_base="http://localhost:8000",
+            api_key="vk",
+            default_headers={"user-agent": "my-app/1.0"},
+        )
+        client.completion(model="m", messages=[{"role": "user", "content": "Hi"}])
+        assert {
+            name: value for name, value in mock.last.headers.items() if name.lower() == "user-agent"
+        } == {"User-Agent": "my-app/1.0"}
 
     def test_platform_mode_sends_bearer(self, mock_rest: Any) -> None:
         mock = mock_rest(status=200, body=CHAT_RESPONSE)
@@ -508,6 +521,7 @@ class TestChatStreaming:
         request = route.calls.last.request
         assert request.headers["accept"] == "text/event-stream"
         assert request.headers["otari-key"] == "Bearer vk"
+        assert request.headers["user-agent"] == f"otari-python/{__version__}"
 
     @respx.mock
     def test_streaming_error_maps_to_typed_error(self) -> None:

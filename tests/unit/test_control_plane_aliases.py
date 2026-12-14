@@ -15,6 +15,7 @@ from unittest.mock import MagicMock
 
 import pytest
 
+from otari import __version__
 from otari._client.api.budgets_api import BudgetsApi
 from otari._client.api.keys_api import KeysApi
 from otari._client.api.pricing_api import PricingApi
@@ -53,6 +54,13 @@ CASES: list[tuple[str, str, tuple[Any, ...], str, tuple[Any, ...]]] = [
 @pytest.fixture
 def control_plane() -> ControlPlane:
     return ControlPlane("http://localhost:8000", "master")
+
+
+def test_control_plane_sends_sdk_user_agent(control_plane: ControlPlane, mock_rest: Any) -> None:
+    mock = mock_rest(status=200, body=[])
+    control_plane.keys.list()
+    assert mock.last.headers.get("User-Agent") == f"otari-python/{__version__}"
+    assert mock.last.headers.get("Authorization") == "Bearer master"
 
 
 @pytest.mark.parametrize(("resource", "alias", "alias_args", "generated_method", "forwarded"), CASES)

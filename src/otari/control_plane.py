@@ -22,7 +22,7 @@ from functools import cached_property, wraps
 from typing import TYPE_CHECKING, Any, ParamSpec, TypeVar, cast
 
 from otari import _client as _cp
-from otari._base import map_api_exception, no_redirect_retries
+from otari._base import USER_AGENT, map_api_exception, no_redirect_retries
 from otari._client.api.budgets_api import BudgetsApi
 from otari._client.api.keys_api import KeysApi
 from otari._client.api.pricing_api import PricingApi
@@ -257,6 +257,7 @@ class ControlPlane:
         # The generated client is intentionally not type-checked here; treat it
         # as ``Any`` so strict mypy does not flag its untyped methods.
         self._api_client = cast("Any", _cp.ApiClient(config))
+        self._api_client.user_agent = USER_AGENT
         self._api_client.set_default_header("Authorization", f"Bearer {bearer_token}")
 
     @cached_property
