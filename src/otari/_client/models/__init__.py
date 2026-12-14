@@ -824,6 +824,11 @@ from otari._client.models.rate_multiplier import RateMultiplier
 from otari._client.models.rate_override_input import RateOverrideInput
 from otari._client.models.rate_override_output import RateOverrideOutput
 from otari._client.models.rates_document_input import RatesDocumentInput
+from otari._client.models.receipt import Receipt
+from otari._client.models.receipt_detail import ReceiptDetail
+from otari._client.models.receipt_list import ReceiptList
+from otari._client.models.receipt_model import ReceiptModel
+from otari._client.models.receipt_session import ReceiptSession
 from otari._client.models.recommendation_refusal import RecommendationRefusal
 from otari._client.models.reencrypt_search_tools_response import ReencryptSearchToolsResponse
 from otari._client.models.register_passkey_request import RegisterPasskeyRequest

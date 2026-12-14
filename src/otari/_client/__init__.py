@@ -915,6 +915,11 @@ __all__ = [
     "RateOverrideInput",
     "RateOverrideOutput",
     "RatesDocumentInput",
+    "Receipt",
+    "ReceiptDetail",
+    "ReceiptList",
+    "ReceiptModel",
+    "ReceiptSession",
     "RecommendationRefusal",
     "ReencryptSearchToolsResponse",
     "RegisterPasskeyRequest",
@@ -2023,6 +2028,11 @@ from otari._client.models.rate_multiplier import RateMultiplier as RateMultiplie
 from otari._client.models.rate_override_input import RateOverrideInput as RateOverrideInput
 from otari._client.models.rate_override_output import RateOverrideOutput as RateOverrideOutput
 from otari._client.models.rates_document_input import RatesDocumentInput as RatesDocumentInput
+from otari._client.models.receipt import Receipt as Receipt
+from otari._client.models.receipt_detail import ReceiptDetail as ReceiptDetail
+from otari._client.models.receipt_list import ReceiptList as ReceiptList
+from otari._client.models.receipt_model import ReceiptModel as ReceiptModel
+from otari._client.models.receipt_session import ReceiptSession as ReceiptSession
 from otari._client.models.recommendation_refusal import RecommendationRefusal as RecommendationRefusal
 from otari._client.models.reencrypt_search_tools_response import ReencryptSearchToolsResponse as ReencryptSearchToolsResponse
 from otari._client.models.register_passkey_request import RegisterPasskeyRequest as RegisterPasskeyRequest
