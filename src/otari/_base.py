@@ -547,6 +547,17 @@ def batch_result_from(data: Any) -> BatchResult:
     return BatchResult(results=items)
 
 
+def batch_list_from(data: Any) -> list[Any]:
+    """Return the batches from the generated core's ``list_batches`` answer.
+
+    The core returns a typed ``BatchListResponse`` whose ``data`` items are
+    ``BatchResponse`` models (the type ``retrieve_batch`` returns); a plain dict
+    is accepted too, in which case the items stay dicts.
+    """
+    raw = data.get("data") if isinstance(data, dict) else getattr(data, "data", None)
+    return list(raw or [])
+
+
 def map_api_exception(error: ApiException) -> OtariError:
     """Map a generated ``ApiException`` to a typed otari exception.
 
