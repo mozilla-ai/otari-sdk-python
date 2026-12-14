@@ -72,6 +72,7 @@ __all__ = [
     "ProviderKeysApi",
     "ProvidersApi",
     "RateLimitsApi",
+    "ReceiptsApi",
     "RerankApi",
     "ResponsesApi",
     "RoutingApi",
@@ -990,6 +991,8 @@ __all__ = [
     "SubagentUsageLine",
     "SwitchActiveOrganizationRequest",
     "System",
+    "TaskContextRecorded",
+    "TaskContextReport",
     "TestServiceRequest",
     "TestServiceResponse",
     "TextContent",
@@ -1173,6 +1176,7 @@ from otari._client.api.provider_endpoints_api import ProviderEndpointsApi as Pro
 from otari._client.api.provider_keys_api import ProviderKeysApi as ProviderKeysApi
 from otari._client.api.providers_api import ProvidersApi as ProvidersApi
 from otari._client.api.rate_limits_api import RateLimitsApi as RateLimitsApi
+from otari._client.api.receipts_api import ReceiptsApi as ReceiptsApi
 from otari._client.api.rerank_api import RerankApi as RerankApi
 from otari._client.api.responses_api import ResponsesApi as ResponsesApi
 from otari._client.api.routing_api import RoutingApi as RoutingApi
@@ -2095,6 +2099,8 @@ from otari._client.models.subagent_savings_totals import SubagentSavingsTotals a
 from otari._client.models.subagent_usage_line import SubagentUsageLine as SubagentUsageLine
 from otari._client.models.switch_active_organization_request import SwitchActiveOrganizationRequest as SwitchActiveOrganizationRequest
 from otari._client.models.system import System as System
+from otari._client.models.task_context_recorded import TaskContextRecorded as TaskContextRecorded
+from otari._client.models.task_context_report import TaskContextReport as TaskContextReport
 from otari._client.models.test_service_request import TestServiceRequest as TestServiceRequest
 from otari._client.models.test_service_response import TestServiceResponse as TestServiceResponse
 from otari._client.models.text_content import TextContent as TextContent

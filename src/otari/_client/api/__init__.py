@@ -55,6 +55,7 @@ from otari._client.api.provider_endpoints_api import ProviderEndpointsApi
 from otari._client.api.provider_keys_api import ProviderKeysApi
 from otari._client.api.providers_api import ProvidersApi
 from otari._client.api.rate_limits_api import RateLimitsApi
+from otari._client.api.receipts_api import ReceiptsApi
 from otari._client.api.rerank_api import RerankApi
 from otari._client.api.responses_api import ResponsesApi
 from otari._client.api.routing_api import RoutingApi

@@ -900,6 +900,8 @@ from otari._client.models.subagent_savings_totals import SubagentSavingsTotals
 from otari._client.models.subagent_usage_line import SubagentUsageLine
 from otari._client.models.switch_active_organization_request import SwitchActiveOrganizationRequest
 from otari._client.models.system import System
+from otari._client.models.task_context_recorded import TaskContextRecorded
+from otari._client.models.task_context_report import TaskContextReport
 from otari._client.models.test_service_request import TestServiceRequest
 from otari._client.models.test_service_response import TestServiceResponse
 from otari._client.models.text_content import TextContent
