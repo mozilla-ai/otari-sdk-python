@@ -1,5 +1,16 @@
 # Changelog
 
+## [0.74.0](https://github.com/mozilla-ai/otari-sdk-python/compare/otari-0.73.0...otari-0.74.0) (2026-12-14)
+
+
+### ⚠ BREAKING CHANGES
+
+* GATEWAY_API_BASE, GATEWAY_API_KEY, GATEWAY_ADMIN_KEY and GATEWAY_PLATFORM_TOKEN are no longer read. Use OTARI_API_BASE, OTARI_API_KEY, OTARI_ADMIN_KEY and OTARI_AI_TOKEN instead.
+
+### Features
+
+* prefix all environment variables with OTARI_ ([#249](https://github.com/mozilla-ai/otari-sdk-python/issues/249)) ([10d144b](https://github.com/mozilla-ai/otari-sdk-python/commit/10d144bd9d711b0cbb8aa7cad2fafd94bbe6ef69))
+
 ## [0.73.0](https://github.com/mozilla-ai/otari-sdk-python/compare/otari-0.5.0...otari-0.73.0) (2026-12-14)
 
 
