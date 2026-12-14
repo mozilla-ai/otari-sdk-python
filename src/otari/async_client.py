@@ -26,16 +26,15 @@ Example::
 from __future__ import annotations
 
 import asyncio
-from functools import cached_property
+from dataclasses import replace
+from functools import cached_property, partial
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import httpx
 
 from otari._base import (
-    REQUEST_ID_HEADER_NAME,
     _as_dict,
     _BaseOtariClient,
-    _header_get,
     _url_encode,
     build_request,
     no_redirect_retries,
@@ -64,7 +63,12 @@ from otari._streaming import aiter_sse
 from otari.control_plane import ControlPlane
 from otari.errors import OtariError
 from otari.mcp import AsyncMCP
-from otari.response_metadata import AsyncOtariStream, OtariResponse
+from otari.response_metadata import (
+    AsyncOtariStream,
+    OtariResponse,
+    cost_from_body,
+    metadata_from_headers,
+)
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable
@@ -607,11 +611,16 @@ class AsyncOtariClient(_BaseOtariClient):
         self,
         fn: Callable[[], Any],
     ) -> OtariResponse[Any]:
-        """Run a generated HTTP-info call and preserve its Otari request ID."""
+        """Run a generated HTTP-info call and keep its per-request metadata."""
         response = await self._call(fn)
+        metadata = replace(
+            metadata_from_headers(response.headers),
+            cost=cost_from_body(response.raw_data),
+        )
         return OtariResponse(
             data=response.data,
-            request_id=_header_get(response.headers, REQUEST_ID_HEADER_NAME),
+            request_id=metadata.request_id,
+            metadata=metadata,
         )
 
     async def _post(
@@ -693,9 +702,11 @@ class AsyncOtariClient(_BaseOtariClient):
             if response.status_code >= 300:
                 raw = await response.aread()
                 raise self._map_streaming_response(response, raw)
+            on_payload: Callable[[str], None] | None = None
             if stream is not None:
-                stream._set_request_id(_header_get(response.headers, REQUEST_ID_HEADER_NAME))
-            async for chunk in aiter_sse(response, kind):
+                stream._set_response_headers(response.headers)
+                on_payload = partial(stream._observe_event, kind)
+            async for chunk in aiter_sse(response, kind, on_payload):
                 yield chunk
 
     # -- Cleanup ------------------------------------------------------------

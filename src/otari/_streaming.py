@@ -34,7 +34,7 @@ from typing import TYPE_CHECKING, Any, Literal
 from otari._client.models.chat_completion_chunk import ChatCompletionChunk
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator, Iterator
+    from collections.abc import AsyncIterator, Callable, Iterator
 
     import httpx
 
@@ -76,10 +76,12 @@ def _iter_data_lines(line: str) -> str | None:
 def iter_sse(
     response: httpx.Response,
     kind: StreamKind,
+    on_payload: Callable[[str], None] | None = None,
 ) -> Iterator[Any]:
     """Yield parsed chunks from a *synchronous* streaming httpx response.
 
-    Stops on the ``data: [DONE]`` sentinel and on end-of-stream.
+    Stops on the ``data: [DONE]`` sentinel and on end-of-stream. When given,
+    ``on_payload`` sees each raw ``data:`` payload before it is yielded.
     """
     for line in response.iter_lines():
         payload = _iter_data_lines(line)
@@ -87,16 +89,21 @@ def iter_sse(
             continue
         if payload == _DONE:
             return
-        yield parse_chunk(kind, payload)
+        chunk = parse_chunk(kind, payload)
+        if on_payload is not None:
+            on_payload(payload)
+        yield chunk
 
 
 async def aiter_sse(
     response: httpx.Response,
     kind: StreamKind,
+    on_payload: Callable[[str], None] | None = None,
 ) -> AsyncIterator[Any]:
     """Yield parsed chunks from an *asynchronous* streaming httpx response.
 
-    Stops on the ``data: [DONE]`` sentinel and on end-of-stream.
+    Stops on the ``data: [DONE]`` sentinel and on end-of-stream. When given,
+    ``on_payload`` sees each raw ``data:`` payload before it is yielded.
     """
     async for line in response.aiter_lines():
         payload = _iter_data_lines(line)
@@ -104,4 +111,7 @@ async def aiter_sse(
             continue
         if payload == _DONE:
             return
-        yield parse_chunk(kind, payload)
+        chunk = parse_chunk(kind, payload)
+        if on_payload is not None:
+            on_payload(payload)
+        yield chunk
