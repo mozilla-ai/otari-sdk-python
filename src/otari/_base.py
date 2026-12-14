@@ -174,9 +174,12 @@ class _BaseOtariClient:
         # ``Otari-Key`` virtual key used for inference. In platform mode the
         # platform token already serves as that bearer; for a self-hosted
         # gateway the caller passes the master key as ``admin_key`` (or via
-        # ``OTARI_ADMIN_KEY``).
+        # ``OTARI_ADMIN_KEY``). The fallback is the mode-scoped
+        # ``self._platform_token`` (None in self-hosted mode), never the raw
+        # ``resolved_platform_token``: a hosted token found in the environment
+        # must not be sent to a self-hosted gateway, which is a different host.
         self._admin_token: str | None = (
-            admin_key or os.environ.get(_ENV_ADMIN_KEY) or resolved_platform_token
+            admin_key or os.environ.get(_ENV_ADMIN_KEY) or self._platform_token
         )
 
     # -- Timeouts -----------------------------------------------------------

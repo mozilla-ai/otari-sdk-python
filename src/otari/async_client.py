@@ -179,7 +179,8 @@ class AsyncOtariClient(_BaseOtariClient):
         if not self._admin_token:
             msg = (
                 "control-plane management requires an admin credential; pass "
-                "admin_key=... (the gateway master key) or use platform_token=..."
+                "admin_key=... or set OTARI_ADMIN_KEY (the gateway master key) for a "
+                "self-hosted gateway, or use platform_token=... for the hosted gateway"
             )
             raise OtariError(msg)
         return ControlPlane(self._gateway_root_url, self._admin_token)

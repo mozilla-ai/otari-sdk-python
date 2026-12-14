@@ -117,7 +117,8 @@ class OtariClient(_BaseOtariClient):
         platform_token: Platform token for platform mode. Falls back to the
             ``OTARI_AI_TOKEN``.
         admin_key: Master/admin key for the control-plane endpoints. Falls back
-            to ``OTARI_ADMIN_KEY`` (or the platform token in platform mode).
+            to ``OTARI_ADMIN_KEY`` (or the platform token, in platform mode only:
+            a hosted token is never used for a self-hosted gateway).
         default_headers: Additional default headers sent with every request.
         timeout: Either the legacy per-request timeout in seconds, which
             applies only to the raw ``httpx`` requests (streams, audio, file
@@ -188,7 +189,8 @@ class OtariClient(_BaseOtariClient):
         if not self._admin_token:
             msg = (
                 "control-plane management requires an admin credential; pass "
-                "admin_key=... (the gateway master key) or use platform_token=..."
+                "admin_key=... or set OTARI_ADMIN_KEY (the gateway master key) for a "
+                "self-hosted gateway, or use platform_token=... for the hosted gateway"
             )
             raise OtariError(msg)
         return ControlPlane(self._gateway_root_url, self._admin_token)
