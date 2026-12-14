@@ -14,7 +14,7 @@ import httpx
 import pytest
 import respx
 
-from otari import AsyncOtariStream, OtariResponse
+from otari import AsyncOtariStream, OtariResponse, __version__
 from otari._client.models.chat_completion import ChatCompletion
 from otari._client.models.chat_completion_chunk import ChatCompletionChunk
 from otari.async_client import AsyncOtariClient
@@ -74,6 +74,7 @@ class TestInference:
         assert result.choices[0].message.content == "Hi"
         assert mock.last.url.endswith("/api/v1/chat/completions")
         assert mock.last.headers.get("Otari-Key") == "Bearer vk"
+        assert mock.last.headers.get("User-Agent") == f"otari-python/{__version__}"
 
     async def test_response_with_metadata_exposes_request_id_without_changing_response(
         self,
@@ -212,6 +213,7 @@ class TestStreaming:
         assert [c.choices[0].delta.content for c in chunks] == ["He", "llo"]
         assert route.calls.last.request.headers["accept"] == "text/event-stream"
         assert route.calls.last.request.headers["otari-key"] == "Bearer vk"
+        assert route.calls.last.request.headers["user-agent"] == f"otari-python/{__version__}"
 
     @respx.mock
     async def test_response_stream_metadata_exposes_request_id_without_changing_events(self) -> None:

@@ -23,6 +23,7 @@ from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast
 
 import urllib3
 
+import otari
 from otari._client.exceptions import ApiException
 from otari.errors import (
     AuthenticationError,
@@ -124,7 +125,9 @@ class _BaseOtariClient:
         self._gateway_root_url = cleaned
         self._base_url = f"{self._gateway_root_url}{API_ROOT}"
 
-        headers: dict[str, str] = {**(default_headers or {})}
+        headers = {"User-Agent": sdk_user_agent()}
+        for name, value in (default_headers or {}).items():
+            headers["User-Agent" if name.lower() == "user-agent" else name] = value
 
         # Auth resolution (same logic as TS SDK / Python GatewayProvider):
         # 1. Explicit platform_token -> platform mode (Bearer Authorization)
@@ -195,6 +198,11 @@ class _BaseOtariClient:
 # ---------------------------------------------------------------------------
 
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+
+
+def sdk_user_agent() -> str:
+    """Build the User-Agent after the package has initialized its version."""
+    return f"otari-python/{otari.__version__}"
 
 
 def no_redirect_retries() -> urllib3.Retry:
