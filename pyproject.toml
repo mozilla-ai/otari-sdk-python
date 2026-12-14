@@ -60,8 +60,10 @@ markers = [
 [tool.ruff]
 target-version = "py311"
 line-length = 120
-# Generated core client (OpenAPI Generator output) is not hand-linted.
-extend-exclude = ["src/otari/_client"]
+# Generated core client (OpenAPI Generator output) is not hand-linted. The
+# conformance pack is vendored byte-for-byte (stdlib Python 3.8+ tools with their
+# own self-test) and checked by tests/conformance/test_pack_integrity.py instead.
+extend-exclude = ["src/otari/_client", "tests/conformance/pack"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "N", "W", "UP", "S", "B", "A", "C4", "DTZ", "T10", "ISC", "ICN", "PIE", "PT", "RSE", "RET", "SIM", "TID", "TCH", "ARG", "PLC", "PLE", "PLW", "TRY", "FLY", "PERF", "RUF"]

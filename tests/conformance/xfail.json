@@ -1,0 +1,38 @@
+{
+  "stream.chat.eof_no_done": {
+    "issue": "pending item 2 (streaming terminal rules, branch fix/streaming-terminal-rules)",
+    "reason": "p0-pending"
+  },
+  "stream.chat.error_then_done": {
+    "issue": "pending item 2 (streaming terminal rules, branch fix/streaming-terminal-rules)",
+    "reason": "p0-pending"
+  },
+  "stream.chat.interrupted_first_frame": {
+    "issue": "pending item 2 (streaming terminal rules, branch fix/streaming-terminal-rules)",
+    "reason": "p0-pending"
+  },
+  "stream.chat.legacy_error_then_done": {
+    "issue": "pending item 2 (streaming terminal rules, branch fix/streaming-terminal-rules)",
+    "reason": "p0-pending"
+  },
+  "stream.messages.eof_before_message_stop": {
+    "issue": "pending item 2 (streaming terminal rules, branch fix/streaming-terminal-rules)",
+    "reason": "p0-pending"
+  },
+  "stream.messages.error_event": {
+    "issue": "pending item 2 (streaming terminal rules, branch fix/streaming-terminal-rules)",
+    "reason": "p0-pending"
+  },
+  "stream.responses.eof_no_terminal": {
+    "issue": "pending item 2 (streaming terminal rules, branch fix/streaming-terminal-rules)",
+    "reason": "p0-pending"
+  },
+  "stream.responses.error_event": {
+    "issue": "pending item 2 (streaming terminal rules, branch fix/streaming-terminal-rules)",
+    "reason": "p0-pending"
+  },
+  "stream.responses.passthrough_type_error": {
+    "issue": "pending item 2 (streaming terminal rules, branch fix/streaming-terminal-rules)",
+    "reason": "p0-pending"
+  }
+}
