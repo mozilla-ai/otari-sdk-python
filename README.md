@@ -65,9 +65,20 @@ This sends one request through hosted Otari. To use your own gateway instead, se
 3. Open the **Models** page, choose a model your key can use, click **Use this model**, and copy the model selector.
    A model that is listed is not guaranteed to be callable by your key: if a call answers "model not found", choose
    another model (see [Errors](#errors)).
-4. Put both in your environment. The EU region also needs its origin (see [Hosted mode](#hosted-mode)).
+4. Put both in your environment. Clear any `OTARI_API_BASE` left in your shell from another setup first: the client
+   sends your key to that origin, so a stale value points it at the wrong gateway. For the US region (the default),
+   unset it:
 
 ```bash
+unset OTARI_API_BASE   # US region: the SDK's default origin applies
+export OTARI_AI_TOKEN="<the API key you just created>"
+export OTARI_MODEL="<the model selector you copied>"
+```
+
+For an EU account, set the EU origin instead of unsetting it, and export the same two variables:
+
+```bash
+export OTARI_API_BASE="https://eu.api.otari.ai"
 export OTARI_AI_TOKEN="<the API key you just created>"
 export OTARI_MODEL="<the model selector you copied>"
 ```
@@ -163,15 +174,8 @@ client = OtariClient(
 )
 ```
 
-or:
-
-```bash
-export OTARI_API_BASE="http://localhost:8000"
-export OTARI_API_KEY="<your gateway API key>"
-```
-
-When you switch from hosted to self-hosted in the same shell, unset the hosted variable first: `OTARI_AI_TOKEN` would
-otherwise select hosted mode (see the resolution order below).
+or set it in the environment. Unset the hosted variable first: an `OTARI_AI_TOKEN` left in your shell would otherwise
+select hosted mode (see the resolution order below).
 
 ```bash
 unset OTARI_AI_TOKEN
@@ -193,14 +197,20 @@ value that already ends in it raises `ValueError`.
 | `OTARI_ADMIN_KEY` | Either | Admin or master key for the control-plane endpoints (`client.control_plane`). Required for a self-hosted gateway. |
 
 The control-plane client (`client.control_plane`, for keys, users, budgets, pricing and usage) needs an admin
-credential. In hosted mode it uses your platform token. For a self-hosted gateway pass the gateway's master key as
-`admin_key` or set `OTARI_ADMIN_KEY`.
+credential. The SDK uses the first of these that is set:
 
-> **Next release.** From the next release, the platform token is not used as an automatic fallback for the
-> control-plane credential in self-hosted mode, so an `OTARI_AI_TOKEN` in your environment is not sent to your gateway.
-> Without `admin_key` or `OTARI_ADMIN_KEY`, `client.control_plane` raises `OtariError`. In 0.74.0 that fallback applies:
-> when you manage a self-hosted gateway, set `OTARI_ADMIN_KEY` explicitly and keep `OTARI_AI_TOKEN` out of that
-> environment.
+1. the `admin_key` argument;
+2. `OTARI_ADMIN_KEY`;
+3. in hosted mode only (from the next release), your platform token.
+
+For a self-hosted gateway, pass the gateway's master key as `admin_key` or set `OTARI_ADMIN_KEY`.
+
+> **Next release.** From the next release, the platform token is a control-plane fallback in hosted mode only, so an
+> `OTARI_AI_TOKEN` in your environment is not sent to your self-hosted gateway. Without `admin_key` or
+> `OTARI_ADMIN_KEY`, `client.control_plane` then raises `OtariError`. In 0.74.0 the platform token is also a fallback in
+> self-hosted mode: with `OTARI_AI_TOKEN` set and no admin key, it is sent to your gateway as the control-plane
+> credential. With 0.74.0, when you manage a self-hosted gateway, set `admin_key` or `OTARI_ADMIN_KEY` and unset
+> `OTARI_AI_TOKEN`.
 
 Resolution order: an explicit `api_key` argument selects self-hosted mode; otherwise a platform token (argument or
 `OTARI_AI_TOKEN`) selects hosted mode, even when `OTARI_API_KEY` is also set; otherwise the client is self-hosted and
@@ -399,7 +409,10 @@ while True:
     page = client.list_files(purpose="user_data", limit=50, after=page["last_id"])
 
 metadata = client.retrieve_file(uploaded["id"])
-Path(metadata["filename"]).write_bytes(client.download_file(uploaded["id"]))
+print(metadata["id"], metadata["filename"])
+
+# Choose the output path yourself; do not build it from the stored filename.
+Path("report-downloaded.pdf").write_bytes(client.download_file(uploaded["id"]))
 client.delete_file(uploaded["id"])
 ```
 
@@ -434,10 +447,11 @@ batch = client.create_batch(
 # Poll for status.
 status = client.retrieve_batch(batch.id, provider=PROVIDER)
 
-# List batches for a provider.
+# List batches for a provider (next release: 0.74.0 returns an empty list).
 batches = client.list_batches(PROVIDER, {"limit": 20})
 
 # Fetch results once complete (raises BatchNotCompleteError on HTTP 409).
+# Next release: 0.74.0 returns an empty list of results.
 results = client.retrieve_batch_results(batch.id, provider=PROVIDER)
 for item in results.results:
     print(item.custom_id, item.result)
@@ -445,6 +459,11 @@ for item in results.results:
 # Cancel a running batch.
 client.cancel_batch(batch.id, provider=PROVIDER)
 ```
+
+> **Next release.** In 0.74.0, `retrieve_batch_results` returns an empty `results` list even for a completed batch
+> (fixed in [#262](https://github.com/mozilla-ai/otari-sdk-python/pull/262), merged), and `list_batches` returns an
+> empty list (fixed in the open [#264](https://github.com/mozilla-ai/otari-sdk-python/pull/264)). The other calls in
+> this example work with 0.74.0. Once released, `list_batches` returns the same batch objects as `retrieve_batch`.
 
 ### Response metadata
 
@@ -629,7 +648,9 @@ for the first token is therefore not reported as idle.
 | Task cancellation (`task.cancel()`) | `asyncio.CancelledError`, unwrapped |
 | Closing a stream yourself (`close()`, `aclose()`, leaving `with` or `async with`) | nothing: the stream stops silently and the connection is closed |
 | The gateway answering HTTP 504 | `GatewayTimeoutError`, which is unrelated to `RequestTimeoutError` |
-| The legacy `timeout=<float>` (below) | unchanged: the raw `httpx` timeout exception, or `StreamingError` once a stream is open |
+| The legacy `timeout=<float>` (below) | unchanged: the raw `httpx` timeout exception, or `StreamingError` once a stream is open. On `client.mcp` it is `MCPOutcomeUnknownError` for `execute` and `MCPError` for discovery, never a raw `httpx` exception |
+
+On `client.mcp`, an explicit knob that fires raises the MCP error for that call (`MCPOutcomeUnknownError` for `execute`, whose tool may already have run; `MCPError` for discovery), with the `RequestTimeoutError` as its `__cause__`.
 
 Native controls compose with the knobs, and whichever fires first wins. With the async client, use them as usual:
 
@@ -672,7 +693,9 @@ to bound those calls; a per-call `RequestOptions` applies on top of either form.
   synchronous. Cancelling the task, or your `asyncio.timeout` firing, returns control at once, but the worker thread
   keeps the HTTP request running until it finishes, and `asyncio.run()` waits for that thread when it exits. With an
   explicit `total`, the thread is bounded by the same budget; without one, it runs until the gateway answers.
-- Cancelling or timing out stops the gateway from generating more, but the work it already did may still be charged.
+- Cancelling or timing out only stops your code from waiting. The gateway may keep processing the request, and it may
+  still be billed. Treat the outcome as unknown, and see [Retrying safely](#retrying-safely-idempotency-key) before you
+  resend a call.
 
 ### Retrying safely (Idempotency-Key)
 
@@ -707,7 +730,9 @@ for attempt in range(5):
     except OtariError as e:
         if e.status_code != 409:
             raise
-        time.sleep(5)  # the original is still running; wait, then resend with the same key
+        # The original is still running: wait as the gateway asks, then resend with the same key.
+        headers = getattr(e.original_error, "headers", None) or {}
+        time.sleep(int(headers.get("Retry-After", 5)))
 else:
     raise RuntimeError("gave up; the request may or may not have run")
 
@@ -718,26 +743,28 @@ How it works and what it does not promise:
 
 - **Opt-in and caller-owned.** The SDK sends the key only in the `Idempotency-Key` header, never in the body. It never
   generates a key and **never retries on its own**: the loop above is yours. A key is 1 to 255 printable ASCII
-  characters with no leading or trailing whitespace (a UUID works); anything else raises `ValueError` before a request
-  is sent, as does a key in `default_headers`.
+  characters with no leading or trailing whitespace (a UUID works). A key that is not a string raises `TypeError`, and
+  any other invalid key raises `ValueError`, both before a request is sent. An `Idempotency-Key` in `default_headers` is
+  rejected with `ValueError` only when you also pass a per-call key, so that exactly one value is sent.
 - **Same request, same key.** A retry is answered from the stored response only when it is the identical request: the
   same params and the same values for the headers that change what a request does (`Otari-Tags`,
   `Otari-Conversation-Id`, `Otari-Router`, `Otari-Web-Search`, `Otari-Web-Fetch`, `Otari-Code-Execution`,
   `Otari-End-User-Budget`, `anthropic-beta`). Use a new key for any changed request. Never switch keys while the
   original may still be running: a new key runs and bills again.
 - **Replay indicator.** `result.idempotent_replayed` (also `result.metadata.idempotent_replayed`) is `True` when the
-  gateway answered from its stored response, without calling the provider or billing again; `result.request_id` is then
-  the original request's ID and the body (including `usage.cost_usd`) is the original's. The gateway sends the header
+  gateway answered from its stored response, without calling the provider or billing again; `result.request_id` (the
+  `Otari-Request-ID` the gateway sent, `None` when it sent none) is then the original request's ID and the body (including `usage.cost_usd`) is the original's. The gateway sends the header
   only on a replay, so a call it executed has `None`. **`None` does not prove the call ran once**: a gateway that
   ignores the key never sends the header either.
 - **Lost responses.** The SDK reports a dropped connection with the same error as without a key (urllib3's
   `ProtocolError` or another `urllib3` transport error), and an explicit timeout as `RequestTimeoutError`. Neither means
   the call failed: the outcome is unknown, so resend with the same key.
-- **In flight and conflicts.** A retry while the original is still running gets HTTP 409 with `Retry-After: 5`; reusing
+- **In flight and conflicts.** A retry while the original is still running gets HTTP 409 with a `Retry-After` header; reusing
   a key for a different request gets HTTP 422. The gateway sends no error code that tells these apart from other 409 and
   422 answers, so the SDK does not classify them: the 409 surfaces as `BatchNotCompleteError` (its status fallback) and
-  the 422 as `OtariError`, each with `status_code` set, `code` set to `None` and `request_id`. Check `status_code`, and
-  read `Retry-After` from `e.original_error.headers`.
+  the 422 as `OtariError`, each with `status_code` set and `code` set to `None`. `request_id` is the `Otari-Request-ID`
+  header when the gateway sent a valid one, otherwise `None`. Check `status_code`, and read `Retry-After` from
+  `e.original_error.headers`.
 - **Buffered calls only.** `stream=True` with a key raises `ValueError` before a request is sent, because the gateway
   ignores the key on a stream. MCP execution has no replay (`client_execution_id` is correlation, not idempotency), and
   no other method takes a key.
@@ -745,8 +772,11 @@ How it works and what it does not promise:
   (`idempotency_retention_sec`, 24 hours by default) and `OTARI_SECRET_KEY`, which encrypts the stored response (a
   SQLite deployment generates one). Otherwise the gateway ignores the key silently and every retry runs and bills again.
   Even when enabled, a keyed retry runs again if the response was larger than 8 MiB, the retention passed, the secret
-  key was rotated, the original failed, or the gateway stopped after the provider answered but before it stored the
-  response.
+  key was rotated, the original failed, the gateway stopped after the provider answered but before it stored the
+  response, or the gateway's database stayed unreachable for about `idempotency_lease_sec` while the original ran, so
+  its claim lapsed and a retry took it over. The gateway's
+  [Retrying safely](https://github.com/mozilla-ai/otari/blob/main/docs/api-reference.md#retrying-safely) reference has
+  the details.
 
 ## Errors
 
@@ -787,8 +817,9 @@ By HTTP status (all releases):
 | 429 | `RateLimitError` | Rate limit exceeded (includes `retry_after`, the `Retry-After` header as a string) |
 | 502, other 5xx | `UpstreamProviderError` | Upstream provider unreachable |
 | 504 | `GatewayTimeoutError` | Gateway timed out waiting for provider |
-| 301, 302, 303, 307, 308 | `RedirectError` | Gateway answered with a redirect (includes `location`). The SDK never follows one, because the request carries credentials; set `api_base` to the address the gateway answers on |
-| anything else (for example 421, 422, 424) | `OtariError` | Check `status_code` and `message` |
+| 301, 302, 303, 307, 308 | `RedirectError` | Gateway answered with a redirect (includes `location`). The SDK never follows one, because the request carries credentials. Hosted: use your region's official origin (US `https://api.otari.ai`, EU `https://eu.api.otari.ai`). Self-hosted: confirm the gateway's origin with its operator. Do not copy the redirect target into `api_base` without checking it |
+| 424 | 0.74.0: `OtariError`. Next release: `ProviderSetupError` | The gateway is not set up for the request; see [Classified by gateway error code](#classified-by-gateway-error-code) |
+| anything else (for example 421, 422) | `OtariError` | Check `status_code` and `message` |
 
 ### Classified by gateway error code
 
@@ -841,7 +872,9 @@ except RateLimitError as e:
 | `insufficient_funds`, `pricing_required` | `InsufficientFundsError` | |
 | `model_not_found`, `invalid_model` | `ModelNotFoundError` | Includes the HTTP 400 `invalid_model` answer. Not an SDK failure: choose another model |
 
-Any other code, or none, falls back to the status table above. A streamed request the gateway refuses before its first
+A redirect (`RedirectError`) and the HTTP 400 that names a provider without moderation support
+(`UnsupportedCapabilityError`) are decided before the code is read. Any other code, or none, falls back to the status
+table above. A streamed request the gateway refuses before its first
 chunk raises the same errors.
 
 ### Streaming errors
