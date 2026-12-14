@@ -26,11 +26,13 @@ Example::
 
 from __future__ import annotations
 
+from contextlib import ExitStack
 from dataclasses import replace
 from functools import cached_property, partial
 from typing import TYPE_CHECKING, Any, Literal, cast, overload
 
 import httpx
+import urllib3
 
 from otari._base import (
     _as_dict,
@@ -83,6 +85,7 @@ if TYPE_CHECKING:
     from otari._client.models.model_object import ModelObject
     from otari._client.models.moderation_response import ModerationResponse
     from otari._client.models.rerank_response import RerankResponse
+    from otari._timeouts import RequestOptions, TimeoutPlan, Timeouts
     from otari.types import (
         BatchResult,
         CreateBatchParams,
@@ -116,7 +119,15 @@ class OtariClient(_BaseOtariClient):
         admin_key: Master/admin key for the control-plane endpoints. Falls back
             to ``OTARI_ADMIN_KEY`` (or the platform token in platform mode).
         default_headers: Additional default headers sent with every request.
-        timeout: Per-request timeout (seconds) for streaming and MCP requests.
+        timeout: Either the legacy per-request timeout in seconds, which
+            applies only to the raw ``httpx`` requests (streams, audio, file
+            upload/download/delete and MCP) exactly as before, or a
+            :class:`~otari.Timeouts` with explicit ``connect``/``headers``/
+            ``total``/``idle`` knobs that apply to every request and raise
+            :class:`~otari.errors.RequestTimeoutError`. Every method also
+            accepts ``request_options=RequestOptions(timeout=...)`` to
+            override the knobs for one call. See "Timeouts and cancellation"
+            in the README.
     """
 
     def __init__(
@@ -127,7 +138,7 @@ class OtariClient(_BaseOtariClient):
         platform_token: str | None = None,
         admin_key: str | None = None,
         default_headers: dict[str, str] | None = None,
-        timeout: float | None = None,
+        timeout: float | Timeouts | None = None,
     ) -> None:
         super().__init__(
             api_base,
@@ -137,6 +148,7 @@ class OtariClient(_BaseOtariClient):
             default_headers=default_headers,
         )
         self._timeout = timeout
+        legacy_timeout = self._init_timeouts(timeout)
         config = Configuration(host=self._gateway_root_url, retries=no_redirect_retries())
         self._api = ApiClient(config)
         # set_default_header is generated (untyped); seed the per-mode auth header.
@@ -147,7 +159,7 @@ class OtariClient(_BaseOtariClient):
         # retries=0 (including environment proxy transports); MCP tests count
         # attempts below httpcore's retry loop. Keep the default transport:
         # supplying a custom one disables environment proxy discovery.
-        self._http = httpx.Client(timeout=timeout, follow_redirects=False)
+        self._http = httpx.Client(timeout=legacy_timeout, follow_redirects=False)
 
         self._chat = ChatApi(self._api)
         self._responses = ResponsesApi(self._api)
@@ -195,6 +207,7 @@ class OtariClient(_BaseOtariClient):
         model: str,
         messages: list[dict[str, Any]],
         stream: None = ...,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> ChatCompletion: ...
 
@@ -205,6 +218,7 @@ class OtariClient(_BaseOtariClient):
         model: str,
         messages: list[dict[str, Any]],
         stream: bool,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> ChatCompletion | Iterator[ChatCompletionChunk]: ...
 
@@ -214,6 +228,7 @@ class OtariClient(_BaseOtariClient):
         model: str,
         messages: list[dict[str, Any]],
         stream: bool | None = None,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> Any:
         """Create a chat completion.
@@ -233,9 +248,12 @@ class OtariClient(_BaseOtariClient):
         body = {"model": model, "messages": messages, **kwargs}
         if stream:
             body["stream"] = True
-            return self._stream("/chat/completions", body, "chat")
+            return self._stream("/chat/completions", body, "chat", request_options)
         request = build_request(ChatCompletionRequest, body)
-        return self._call(lambda: self._chat.chat_chat_completions(request))
+        return self._call(
+            lambda t: self._chat.chat_chat_completions(request, _request_timeout=t),
+            request_options,
+        )
 
     # -- Responses API ------------------------------------------------------
 
@@ -245,6 +263,7 @@ class OtariClient(_BaseOtariClient):
         model: str,
         input: Any,  # noqa: A002
         stream: bool | None = None,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> Any:
         """Create a response via the OpenAI-style Responses API.
@@ -256,8 +275,11 @@ class OtariClient(_BaseOtariClient):
         body = {"model": model, "input": input, **kwargs}
         if stream:
             body["stream"] = True
-            return self._stream("/responses", body, "responses")
-        return self._call(lambda: self._responses.responses_create_response(body))  # type: ignore[arg-type]
+            return self._stream("/responses", body, "responses", request_options)
+        return self._call(
+            lambda t: self._responses.responses_create_response(body, _request_timeout=t),  # type: ignore[arg-type]
+            request_options,
+        )
 
     # -- Messages API (Anthropic-shaped /messages) --------------------------
 
@@ -268,6 +290,7 @@ class OtariClient(_BaseOtariClient):
         messages: list[dict[str, Any]],
         max_tokens: int,
         stream: bool | None = None,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> Any:
         """Create an Anthropic-style message via the gateway ``/messages`` endpoint.
@@ -288,15 +311,19 @@ class OtariClient(_BaseOtariClient):
         body = {"model": model, "messages": messages, "max_tokens": max_tokens, **kwargs}
         if stream:
             body["stream"] = True
-            return self._stream("/messages", body, "messages")
+            return self._stream("/messages", body, "messages", request_options)
         request = build_request(MessagesRequest, body)
-        return self._call(lambda: self._messages.messages_create_message(request))
+        return self._call(
+            lambda t: self._messages.messages_create_message(request, _request_timeout=t),
+            request_options,
+        )
 
     def count_tokens(
         self,
         *,
         model: str,
         messages: list[dict[str, Any]],
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> CountTokensResponse:
         """Count input tokens for an Anthropic-style message request.
@@ -314,7 +341,8 @@ class OtariClient(_BaseOtariClient):
         """
         request = build_request(CountTokensRequest, {"model": model, "messages": messages, **kwargs})
         result = self._call(
-            lambda: self._messages.messages_count_message_tokens(request),
+            lambda t: self._messages.messages_count_message_tokens(request, _request_timeout=t),
+            request_options,
         )
         return cast("CountTokensResponse", result)
 
@@ -325,11 +353,15 @@ class OtariClient(_BaseOtariClient):
         *,
         model: str,
         input: str | list[str],  # noqa: A002
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> CreateEmbeddingResponse:
         """Create embeddings for the given input."""
         request = build_request(EmbeddingRequest, {"model": model, "input": input, **kwargs})
-        result = self._call(lambda: self._embeddings.embeddings_create_embedding(request))
+        result = self._call(
+            lambda t: self._embeddings.embeddings_create_embedding(request, _request_timeout=t),
+            request_options,
+        )
         return cast("CreateEmbeddingResponse", result)
 
     # -- Moderations --------------------------------------------------------
@@ -339,11 +371,15 @@ class OtariClient(_BaseOtariClient):
         *,
         model: str,
         input: str | list[str],  # noqa: A002
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> ModerationResponse:
         """Classify text against the gateway moderation endpoint."""
         request = build_request(ModerationRequest, {"model": model, "input": input, **kwargs})
-        result = self._call(lambda: self._moderations.moderations_create_moderation(request))
+        result = self._call(
+            lambda t: self._moderations.moderations_create_moderation(request, _request_timeout=t),
+            request_options,
+        )
         return cast("ModerationResponse", result)
 
     # -- Rerank -------------------------------------------------------------
@@ -354,13 +390,17 @@ class OtariClient(_BaseOtariClient):
         model: str,
         query: str,
         documents: list[str],
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> RerankResponse:
         """Rerank ``documents`` by relevance to ``query``."""
         request = build_request(
             RerankRequest, {"model": model, "query": query, "documents": documents, **kwargs}
         )
-        result = self._call(lambda: self._rerank.rerank_create_rerank(request))
+        result = self._call(
+            lambda t: self._rerank.rerank_create_rerank(request, _request_timeout=t),
+            request_options,
+        )
         return cast("RerankResponse", result)
 
     # -- Images -------------------------------------------------------------
@@ -370,6 +410,7 @@ class OtariClient(_BaseOtariClient):
         *,
         model: str,
         prompt: str,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> ImagesResponse:
         """Generate images from a text prompt.
@@ -386,7 +427,10 @@ class OtariClient(_BaseOtariClient):
         request = build_request(
             ImageGenerationRequest, {"model": model, "prompt": prompt, **kwargs}
         )
-        result = self._call(lambda: self._images.images_create_image(request))
+        result = self._call(
+            lambda t: self._images.images_create_image(request, _request_timeout=t),
+            request_options,
+        )
         return cast("ImagesResponse", result)
 
     # -- Audio --------------------------------------------------------------
@@ -397,6 +441,7 @@ class OtariClient(_BaseOtariClient):
         model: str,
         input: str,  # noqa: A002
         voice: str,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> bytes:
         """Synthesize speech (text-to-speech), returning raw audio bytes.
@@ -413,7 +458,7 @@ class OtariClient(_BaseOtariClient):
                 ``instructions``, ``user``).
         """
         body = {"model": model, "input": input, "voice": voice, **kwargs}
-        response = self._post("/audio/speech", json=body)
+        response = self._post("/audio/speech", json=body, request_options=request_options)
         return response.content
 
     def transcription(
@@ -422,6 +467,7 @@ class OtariClient(_BaseOtariClient):
         model: str,
         file: bytes,
         filename: str = "audio",
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> TranscriptionResult:
         """Transcribe audio to text.
@@ -443,7 +489,9 @@ class OtariClient(_BaseOtariClient):
 
         data = {"model": model, **{key: str(value) for key, value in kwargs.items()}}
         files = {"file": (filename, file)}
-        response = self._post("/audio/transcriptions", data=data, files=files)
+        response = self._post(
+            "/audio/transcriptions", data=data, files=files, request_options=request_options
+        )
         if "application/json" in response.headers.get("content-type", ""):
             return TranscriptionResult(json=response.json())
         return TranscriptionResult(text=response.text)
@@ -458,6 +506,7 @@ class OtariClient(_BaseOtariClient):
         purpose: str = "user_data",
         content_type: str | None = None,
         user: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Upload a file to a standalone Otari gateway.
 
@@ -474,7 +523,7 @@ class OtariClient(_BaseOtariClient):
         file_part = (
             (filename, file, content_type) if content_type is not None else (filename, file)
         )
-        response = self._post("/files", data=data, files={"file": file_part})
+        response = self._post("/files", data=data, files={"file": file_part}, request_options=request_options)
         return cast("dict[str, Any]", response.json())
 
     def list_files(
@@ -486,6 +535,7 @@ class OtariClient(_BaseOtariClient):
         limit: int | None = None,
         after: str | None = None,
         order: Literal["asc", "desc"] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """List one page of files visible to the authenticated standalone gateway user.
 
@@ -502,14 +552,15 @@ class OtariClient(_BaseOtariClient):
             order: Sort order by creation time, ``"asc"`` or ``"desc"``.
         """
         result = self._call(
-            lambda: self._files.files_list_files(
+            lambda t: self._files.files_list_files(
                 user=user,
                 purpose=purpose,
                 workspace_id=workspace_id,
                 limit=limit,
                 after=after,
-                order=order,
-            )
+                order=order, _request_timeout=t,
+            ),
+            request_options,
         )
         return _as_dict(result)
 
@@ -518,9 +569,13 @@ class OtariClient(_BaseOtariClient):
         file_id: str,
         *,
         user: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Retrieve metadata for a file from a standalone gateway."""
-        result = self._call(lambda: self._files.files_get_file(file_id, user=user))
+        result = self._call(
+            lambda t: self._files.files_get_file(file_id, user=user, _request_timeout=t),
+            request_options,
+        )
         return _as_dict(result)
 
     def download_file(
@@ -528,13 +583,16 @@ class OtariClient(_BaseOtariClient):
         file_id: str,
         *,
         user: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> bytes:
         """Download raw file bytes from a standalone gateway.
 
         The whole file is read into memory; the gateway enforces its upload size limit.
         """
         params = {"user": user} if user is not None else None
-        response = self._get(f"/files/{_url_encode(file_id)}/content", params=params)
+        response = self._get(
+            f"/files/{_url_encode(file_id)}/content", params=params, request_options=request_options
+        )
         return response.content
 
     def delete_file(
@@ -542,6 +600,7 @@ class OtariClient(_BaseOtariClient):
         file_id: str,
         *,
         user: str | None = None,
+        request_options: RequestOptions | None = None,
     ) -> dict[str, Any]:
         """Delete a file from a standalone gateway.
 
@@ -550,53 +609,74 @@ class OtariClient(_BaseOtariClient):
         silently fall back to the Anthropic shape, dropping fields.
         """
         params = {"user": user} if user is not None else None
-        response = self._delete(f"/files/{_url_encode(file_id)}", params=params)
+        response = self._delete(
+            f"/files/{_url_encode(file_id)}", params=params, request_options=request_options
+        )
         return cast("dict[str, Any]", response.json())
 
     # -- Models -------------------------------------------------------------
 
-    def list_models(self) -> list[ModelObject]:
+    def list_models(self, *, request_options: RequestOptions | None = None) -> list[ModelObject]:
         """List available models from the gateway."""
-        result = self._call(self._models.models_list_models)
+        result = self._call(
+            lambda t: self._models.models_list_models(_request_timeout=t),
+            request_options,
+        )
         return list(result.data)
 
     # -- Batch operations ---------------------------------------------------
 
-    def create_batch(self, params: CreateBatchParams) -> Any:
+    def create_batch(
+        self, params: CreateBatchParams, *, request_options: RequestOptions | None = None
+    ) -> Any:
         """Create a batch job."""
         request = build_request(CreateBatchRequest, dict(params))
-        return self._call(lambda: self._batches.batches_create_batch(request))
-
-    def retrieve_batch(self, batch_id: str, provider: str) -> Any:
-        """Retrieve the status of a batch job."""
         return self._call(
-            lambda: self._batches.batches_retrieve_batch(batch_id, provider)
+            lambda t: self._batches.batches_create_batch(request, _request_timeout=t),
+            request_options,
         )
 
-    def cancel_batch(self, batch_id: str, provider: str) -> Any:
+    def retrieve_batch(
+        self, batch_id: str, provider: str, *, request_options: RequestOptions | None = None
+    ) -> Any:
+        """Retrieve the status of a batch job."""
+        return self._call(
+            lambda t: self._batches.batches_retrieve_batch(batch_id, provider, _request_timeout=t),
+            request_options,
+        )
+
+    def cancel_batch(
+        self, batch_id: str, provider: str, *, request_options: RequestOptions | None = None
+    ) -> Any:
         """Cancel a batch job."""
         return self._call(
-            lambda: self._batches.batches_cancel_batch(batch_id, provider)
+            lambda t: self._batches.batches_cancel_batch(batch_id, provider, _request_timeout=t),
+            request_options,
         )
 
     def list_batches(
         self,
         provider: str,
         options: ListBatchesOptions | None = None,
+        *,
+        request_options: RequestOptions | None = None,
     ) -> list[Any]:
         """List batch jobs for a provider."""
         options = options or {}
         result = self._call(
-            lambda: self._batches.batches_list_batches(
+            lambda t: self._batches.batches_list_batches(
                 provider,
                 after=options.get("after"),
-                limit=options.get("limit"),
-            )
+                limit=options.get("limit"), _request_timeout=t,
+            ),
+            request_options,
         )
         data = result.get("data", []) if isinstance(result, dict) else []
         return list(data)
 
-    def retrieve_batch_results(self, batch_id: str, provider: str) -> BatchResult:
+    def retrieve_batch_results(
+        self, batch_id: str, provider: str, *, request_options: RequestOptions | None = None
+    ) -> BatchResult:
         """Retrieve the results of a completed batch job.
 
         Raises:
@@ -606,9 +686,10 @@ class OtariClient(_BaseOtariClient):
         from otari.types import BatchResultItem  # noqa: PLC0415
 
         data = self._call(
-            lambda: self._batches.batches_retrieve_batch_results(
-                batch_id, provider
-            )
+            lambda t: self._batches.batches_retrieve_batch_results(
+                batch_id, provider, _request_timeout=t
+            ),
+            request_options,
         )
         results = data.get("results", []) if isinstance(data, dict) else []
         items = [
@@ -623,16 +704,33 @@ class OtariClient(_BaseOtariClient):
 
     # -- Internal helpers ---------------------------------------------------
 
-    def _call(self, fn: Callable[[], Any]) -> Any:
-        """Run a generated call, mapping its ``ApiException`` to a typed error."""
+    def _call(self, fn: Callable[[Any], Any], request_options: RequestOptions | None = None) -> Any:
+        """Run a generated call, mapping its errors to typed otari errors.
+
+        ``fn`` receives the generated core's ``_request_timeout``, which is
+        ``None`` (no timeout, as before) unless an explicit ``connect`` or
+        ``total`` knob applies. A urllib3 timeout raised by such a knob becomes
+        :class:`~otari.errors.RequestTimeoutError`; any other urllib3 error
+        propagates unchanged.
+        """
+        plan = self._timeout_plan(request_options)
         try:
-            return fn()
+            return fn(plan.core_request_timeout())
         except ApiException as exc:
             raise self._map_api_exception(exc) from exc
+        except urllib3.exceptions.HTTPError as exc:
+            error = plan.core_error(exc)
+            if error is None:
+                raise
+            raise error from exc
 
-    def _call_with_response_metadata(self, fn: Callable[[], Any]) -> OtariResponse[Any]:
+    def _call_with_response_metadata(
+        self,
+        fn: Callable[[Any], Any],
+        request_options: RequestOptions | None = None,
+    ) -> OtariResponse[Any]:
         """Run a generated HTTP-info call and keep its per-request metadata."""
-        response = self._call(fn)
+        response = self._call(fn, request_options)
         metadata = replace(
             metadata_from_headers(response.headers),
             cost=cost_from_body(response.raw_data),
@@ -643,6 +741,36 @@ class OtariClient(_BaseOtariClient):
             metadata=metadata,
         )
 
+    def _raw(
+        self,
+        method: str,
+        path: str,
+        request_options: RequestOptions | None,
+        **kwargs: Any,
+    ) -> httpx.Response:
+        """Issue a non-streaming raw httpx request, mapping timeouts and error responses.
+
+        Binary and multipart endpoints that do not fit the generated core use
+        raw httpx while retaining the SDK's typed error mapping.
+        """
+        plan = self._timeout_plan(request_options)
+        try:
+            response = self._http.request(
+                method,
+                f"{self._base_url}{path}",
+                headers=self._default_headers,
+                **kwargs,
+                timeout=plan.httpx_timeout(stream=False),
+            )
+        except httpx.TimeoutException as exc:
+            error = plan.httpx_error(exc, stream=False)
+            if error is None:
+                raise
+            raise error from exc
+        if response.status_code >= 300:
+            raise self._map_streaming_response(response, response.content)
+        return response
+
     def _post(
         self,
         path: str,
@@ -650,64 +778,60 @@ class OtariClient(_BaseOtariClient):
         json: dict[str, Any] | None = None,
         data: dict[str, Any] | None = None,
         files: dict[str, Any] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> httpx.Response:
-        """Issue a non-streaming raw httpx POST, mapping error responses.
-
-        Binary and multipart endpoints that do not fit the generated core use
-        raw httpx while retaining the SDK's typed error mapping.
-        """
-        url = f"{self._base_url}{path}"
-        response = self._http.post(
-            url, headers=self._default_headers, json=json, data=data, files=files
-        )
-        if response.status_code >= 300:
-            raise self._map_streaming_response(response, response.content)
-        return response
+        """Issue a non-streaming raw httpx POST, mapping error responses."""
+        return self._raw("POST", path, request_options, json=json, data=data, files=files)
 
     def _get(
         self,
         path: str,
         *,
         params: dict[str, str] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         """Issue a non-streaming raw httpx GET, mapping error responses."""
-        url = f"{self._base_url}{path}"
-        response = self._http.get(url, headers=self._default_headers, params=params)
-        if response.status_code >= 300:
-            raise self._map_streaming_response(response, response.content)
-        return response
+        return self._raw("GET", path, request_options, params=params)
 
     def _delete(
         self,
         path: str,
         *,
         params: dict[str, str] | None = None,
+        request_options: RequestOptions | None = None,
     ) -> httpx.Response:
         """Issue a non-streaming raw httpx DELETE, mapping error responses."""
-        url = f"{self._base_url}{path}"
-        response = self._http.delete(url, headers=self._default_headers, params=params)
-        if response.status_code >= 300:
-            raise self._map_streaming_response(response, response.content)
-        return response
+        return self._raw("DELETE", path, request_options, params=params)
 
-    def _stream(self, path: str, body: dict[str, Any], kind: Any) -> Iterator[Any]:
+    def _stream(
+        self,
+        path: str,
+        body: dict[str, Any],
+        kind: Any,
+        request_options: RequestOptions | None = None,
+    ) -> Iterator[Any]:
         """Open a raw streaming POST and yield parsed SSE chunks."""
-        yield from self._iter_stream(path, body, kind)
+        # Resolve now so an invalid request_options fails at the call, not at first iteration.
+        plan = self._timeout_plan(request_options)
+        return self._iter_stream(path, body, kind, plan)
 
     def _stream_with_response_metadata(
         self,
         path: str,
         body: dict[str, Any],
         kind: Any,
+        request_options: RequestOptions | None = None,
     ) -> OtariStream[Any]:
         """Open a stream that exposes metadata for its individual request."""
-        return OtariStream(lambda stream: self._iter_stream(path, body, kind, stream))
+        plan = self._timeout_plan(request_options)
+        return OtariStream(lambda stream: self._iter_stream(path, body, kind, plan, stream))
 
     def _iter_stream(
         self,
         path: str,
         body: dict[str, Any],
         kind: Any,
+        plan: TimeoutPlan,
         stream: OtariStream[Any] | None = None,
     ) -> Iterator[Any]:
         """Issue and parse the raw HTTP streaming request."""
@@ -717,10 +841,22 @@ class OtariClient(_BaseOtariClient):
             "Accept": "text/event-stream",
             **self._default_headers,
         }
-        with self._http.stream("POST", url, json=body, headers=headers) as response:
-            if response.status_code >= 300:
-                raw = response.read()
-                raise self._map_streaming_response(response, raw)
+        with ExitStack() as exits:
+            try:
+                response = exits.enter_context(
+                    self._http.stream(
+                        "POST", url, json=body, headers=headers, timeout=plan.httpx_timeout(stream=True)
+                    )
+                )
+                if response.status_code >= 300:
+                    raw = response.read()
+                    raise self._map_streaming_response(response, raw)
+            except httpx.TimeoutException as exc:
+                error = plan.httpx_error(exc, stream=True)
+                if error is None:
+                    raise
+                raise error from exc
+            idle = plan.arm_idle(response)
             on_payload: Callable[[str], None] | None = None
             on_complete: Callable[[], None] | None = None
             if stream is not None:
@@ -732,6 +868,7 @@ class OtariClient(_BaseOtariClient):
                 kind,
                 on_payload,
                 on_complete=on_complete,
+                idle=idle,
             )
 
     # -- Cleanup ------------------------------------------------------------
@@ -761,6 +898,7 @@ class OtariClientWithResponseMetadata:
         model: str,
         messages: list[dict[str, Any]],
         stream: Literal[False] | None = None,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> OtariResponse[ChatCompletion]: ...
 
@@ -771,6 +909,7 @@ class OtariClientWithResponseMetadata:
         model: str,
         messages: list[dict[str, Any]],
         stream: Literal[True],
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> OtariStream[ChatCompletionChunk]: ...
 
@@ -781,6 +920,7 @@ class OtariClientWithResponseMetadata:
         model: str,
         messages: list[dict[str, Any]],
         stream: bool | None,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> OtariResponse[ChatCompletion] | OtariStream[ChatCompletionChunk]: ...
 
@@ -790,18 +930,20 @@ class OtariClientWithResponseMetadata:
         model: str,
         messages: list[dict[str, Any]],
         stream: bool | None = None,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> OtariResponse[ChatCompletion] | OtariStream[ChatCompletionChunk]:
         """Create a chat completion and retain its Otari request ID."""
         body = {"model": model, "messages": messages, **kwargs}
         if stream:
             body["stream"] = True
-            return self._client._stream_with_response_metadata("/chat/completions", body, "chat")
+            return self._client._stream_with_response_metadata("/chat/completions", body, "chat", request_options)
         request = build_request(ChatCompletionRequest, body)
         return self._client._call_with_response_metadata(
-            lambda: self._client._chat.chat_chat_completions_with_http_info(
-                request
-            )
+            lambda t: self._client._chat.chat_chat_completions_with_http_info(
+                request, _request_timeout=t
+            ),
+            request_options,
         )
 
     @overload
@@ -811,6 +953,7 @@ class OtariClientWithResponseMetadata:
         model: str,
         input: Any,
         stream: Literal[False] | None = None,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> OtariResponse[Any]: ...
 
@@ -821,6 +964,7 @@ class OtariClientWithResponseMetadata:
         model: str,
         input: Any,
         stream: Literal[True],
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> OtariStream[dict[str, Any]]: ...
 
@@ -831,6 +975,7 @@ class OtariClientWithResponseMetadata:
         model: str,
         input: Any,
         stream: bool | None,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> OtariResponse[Any] | OtariStream[dict[str, Any]]: ...
 
@@ -840,17 +985,19 @@ class OtariClientWithResponseMetadata:
         model: str,
         input: Any,  # noqa: A002
         stream: bool | None = None,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> OtariResponse[Any] | OtariStream[dict[str, Any]]:
         """Create an OpenAI-style response and retain its Otari request ID."""
         body = {"model": model, "input": input, **kwargs}
         if stream:
             body["stream"] = True
-            return self._client._stream_with_response_metadata("/responses", body, "responses")
+            return self._client._stream_with_response_metadata("/responses", body, "responses", request_options)
         return self._client._call_with_response_metadata(
-            lambda: self._client._responses.responses_create_response_with_http_info(
-                body  # type: ignore[arg-type]
-            )
+            lambda t: self._client._responses.responses_create_response_with_http_info(
+                body, _request_timeout=t  # type: ignore[arg-type]
+            ),
+            request_options,
         )
 
     @overload
@@ -861,6 +1008,7 @@ class OtariClientWithResponseMetadata:
         messages: list[dict[str, Any]],
         max_tokens: int,
         stream: Literal[False] | None = None,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> OtariResponse[MessageResponse]: ...
 
@@ -872,6 +1020,7 @@ class OtariClientWithResponseMetadata:
         messages: list[dict[str, Any]],
         max_tokens: int,
         stream: Literal[True],
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> OtariStream[dict[str, Any]]: ...
 
@@ -883,6 +1032,7 @@ class OtariClientWithResponseMetadata:
         messages: list[dict[str, Any]],
         max_tokens: int,
         stream: bool | None,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> OtariResponse[MessageResponse] | OtariStream[dict[str, Any]]: ...
 
@@ -893,16 +1043,18 @@ class OtariClientWithResponseMetadata:
         messages: list[dict[str, Any]],
         max_tokens: int,
         stream: bool | None = None,
+        request_options: RequestOptions | None = None,
         **kwargs: Any,
     ) -> OtariResponse[MessageResponse] | OtariStream[dict[str, Any]]:
         """Create an Anthropic-style message and retain its Otari request ID."""
         body = {"model": model, "messages": messages, "max_tokens": max_tokens, **kwargs}
         if stream:
             body["stream"] = True
-            return self._client._stream_with_response_metadata("/messages", body, "messages")
+            return self._client._stream_with_response_metadata("/messages", body, "messages", request_options)
         request = build_request(MessagesRequest, body)
         return self._client._call_with_response_metadata(
-            lambda: self._client._messages.messages_create_message_with_http_info(
-                request
-            )
+            lambda t: self._client._messages.messages_create_message_with_http_info(
+                request, _request_timeout=t
+            ),
+            request_options,
         )

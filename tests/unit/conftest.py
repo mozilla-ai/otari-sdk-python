@@ -9,17 +9,23 @@ seams without a live gateway:
   response, exercising the full generated deserialization + the shell's error
   mapping. It records the last request (method/url/headers/body) for assertions.
 - streaming tests use ``respx`` to mock the httpx transport directly.
+- timeout and cancellation tests use :func:`scripted_server`, a real local
+  socket server (``respx`` cannot model time).
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import dataclass, field
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import pytest
 
 from otari._client.rest import RESTClientObject, RESTResponse
+from tests.unit.socket_server import Conn, ScriptedServer
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Iterator
 
 
 @dataclass
@@ -106,3 +112,18 @@ def mock_rest(monkeypatch: pytest.MonkeyPatch) -> Any:
         return mock
 
     return _install
+
+
+@pytest.fixture
+def scripted_server() -> Iterator[Callable[[Callable[[Conn], None]], ScriptedServer]]:
+    """Return a factory that starts a :class:`ScriptedServer` and closes it after the test."""
+    servers: list[ScriptedServer] = []
+
+    def _start(handler: Callable[[Conn], None]) -> ScriptedServer:
+        server = ScriptedServer(handler)
+        servers.append(server)
+        return server
+
+    yield _start
+    for server in servers:
+        server.close()

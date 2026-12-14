@@ -22,6 +22,7 @@ from importlib.metadata import PackageNotFoundError, version
 # the gateway codegen pipeline. Surfaced here so callers can check which gateway
 # spec this SDK targets (see https://github.com/mozilla-ai/otari spec compatibility).
 from otari._client._spec_version import __spec_version__ as __spec_version__
+from otari._timeouts import RequestOptions, Timeouts
 from otari.async_client import AsyncOtariClient
 from otari.client import OtariClient
 from otari.control_plane import ControlPlane
@@ -39,6 +40,8 @@ from otari.errors import (
     ProviderSetupError,
     RateLimitError,
     RedirectError,
+    RequestTimeoutError,
+    StreamIdleTimeoutError,
     StreamingError,
     UnsupportedCapabilityError,
     UpstreamProviderError,
@@ -126,9 +129,13 @@ __all__ = [
     "ProviderSetupError",
     "RateLimitError",
     "RedirectError",
+    "RequestOptions",
+    "RequestTimeoutError",
     "RerankResponse",
     "ResponseMetadata",
+    "StreamIdleTimeoutError",
     "StreamingError",
+    "Timeouts",
     "TranscriptionResult",
     "UnsupportedCapabilityError",
     "UpstreamProviderError",

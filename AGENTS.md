@@ -34,6 +34,15 @@ together before changing request behavior.
     so streaming endpoints use raw `httpx` + a line/event parser. Chat streaming yields typed
     `ChatCompletionChunk`; responses/messages streaming yields raw event `dict`s (no chunk
     model exists for those).
+  - `_timeouts.py`: explicit timeout knobs (`Timeouts`: `connect`/`headers`/`total`/`idle`)
+    and per-call `RequestOptions`, resolved per call into a `TimeoutPlan` that feeds the
+    generated core's `_request_timeout`, a per-request `httpx.Timeout`, and `asyncio.timeout`
+    scopes. The legacy `timeout=<float>` client option reaches only the raw `httpx` client and
+    must keep that scope; only explicit knobs raise `RequestTimeoutError` (mid-stream `idle`:
+    `StreamIdleTimeoutError`, also a `StreamingError`). Caller cancellation and `asyncio.timeout`
+    propagate unwrapped. The stream `idle` timer works by rewriting
+    `request.extensions["timeout"]["read"]` after the headers arrive; `tests/unit/test_deadlines.py`
+    pins that httpcore behavior.
   - `errors.py`: typed error hierarchy (`OtariError` base + subclasses).
   - `types.py`: re-exports of generated models plus hand-written TypedDicts (batch/options).
   - `control_plane.py`: wrapper over the management endpoints (keys/users/budgets/pricing/usage).
@@ -90,6 +99,9 @@ mozilla-ai/otari#438.
   map errors correctly.
 - Touched streaming → run the streaming tests; verify chat yields `ChatCompletionChunk` and
   responses/messages yield raw dicts.
+- Touched timeouts, cancellation or a transport call site → run `tests/unit/test_deadlines.py`
+  and `tests/unit/test_deadlines_async.py` (real local sockets); new public methods take
+  `request_options` and pass the resolved timeout to the generated call (`_request_timeout`).
 - Added/removed an endpoint wrapper → update the canonical `sdk-endpoints.txt` in `mozilla-ai/otari` (`scripts/sdk_codegen/`); the copy here is regenerated.
 - Always run `uv run ruff check .` and `uv run mypy src/` before opening a PR.
 

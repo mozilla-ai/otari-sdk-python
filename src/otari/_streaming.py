@@ -29,7 +29,10 @@ An error event (a top-level ``error`` object, ``type == "error"`` or an
 only the gateway's ``error.message``; nothing after it is read, so a trailing
 ``[DONE]`` cannot turn it into success. A body that ends before its stream's
 terminator raises :class:`~otari.errors.StreamingError` (truncation), and so do
-transport failures and timeouts while reading the body. Exception messages never
+transport failures and timeouts while reading the body. When the explicit
+``idle`` knob (:class:`otari.Timeouts`) is the timer that fired, the error is
+:class:`~otari.errors.StreamIdleTimeoutError`, which is both a
+``StreamingError`` and a ``RequestTimeoutError``. Exception messages never
 contain raw event payloads.
 
 ``parse_chunk`` decides the yielded type per endpoint:
@@ -49,10 +52,12 @@ from pydantic import ValidationError
 
 from otari._base import REQUEST_ID_HEADER_NAME, _header_get, _valid_code, _valid_header_id
 from otari._client.models.chat_completion_chunk import ChatCompletionChunk
-from otari.errors import StreamingError
+from otari.errors import StreamIdleTimeoutError, StreamingError
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterator
+
+    from otari._timeouts import Budget
 
 StreamKind = Literal["chat", "responses", "messages"]
 
@@ -200,7 +205,14 @@ class _SSEState:
         return [chunk]
 
 
-def _transport_error(exc: httpx.RequestError, request_id: str | None) -> StreamingError:
+def _transport_error(
+    exc: httpx.RequestError, request_id: str | None, idle: Budget | None = None
+) -> StreamingError:
+    if isinstance(exc, httpx.ReadTimeout) and idle is not None and idle.armed:
+        # The explicit idle knob fired: a RequestTimeoutError that is also a StreamingError.
+        return StreamIdleTimeoutError(
+            idle.message, phase="idle", timeout=idle.value, original_error=exc, request_id=request_id
+        )
     if isinstance(exc, httpx.TimeoutException):
         message = "the stream timed out before completion"
     else:
@@ -218,6 +230,7 @@ def iter_sse(
     on_payload: Callable[[str], None] | None = None,
     *,
     on_complete: Callable[[], None] | None = None,
+    idle: Budget | None = None,
 ) -> Iterator[Any]:
     """Yield parsed chunks from a *synchronous* streaming httpx response.
 
@@ -226,7 +239,10 @@ def iter_sse(
     unparseable event or a transport failure. Stops reading the body at the
     terminator or the error. ``on_payload`` sees each yielded event's raw
     ``data:`` payload; ``on_complete`` runs once the stream ended legitimately.
-    The caller owns the response and must close it.
+    ``idle`` is the body's read timeout when an explicit knob set it: a read
+    timeout then raises :class:`~otari.errors.StreamIdleTimeoutError` instead
+    of a plain :class:`StreamingError`. The caller owns the response and must
+    close it.
     """
     request_id = _stream_request_id(response)
     state = _SSEState(kind, on_payload, request_id)
@@ -236,7 +252,7 @@ def iter_sse(
             try:
                 line = next(lines, None)
             except httpx.RequestError as exc:
-                raise _transport_error(exc, request_id) from exc
+                raise _transport_error(exc, request_id, idle) from exc
             chunks = state.finish() if line is None else state.feed(line)
             yield from chunks
             if line is None:
@@ -255,6 +271,7 @@ async def aiter_sse(
     on_payload: Callable[[str], None] | None = None,
     *,
     on_complete: Callable[[], None] | None = None,
+    idle: Budget | None = None,
 ) -> AsyncIterator[Any]:
     """Yield parsed chunks from an *asynchronous* streaming httpx response.
 
@@ -268,7 +285,7 @@ async def aiter_sse(
             try:
                 line: str | None = await anext(lines, None)
             except httpx.RequestError as exc:
-                raise _transport_error(exc, request_id) from exc
+                raise _transport_error(exc, request_id, idle) from exc
             chunks = state.finish() if line is None else state.feed(line)
             for chunk in chunks:
                 yield chunk
