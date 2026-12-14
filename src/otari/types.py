@@ -41,13 +41,12 @@ class OtariClientOptions(TypedDict, total=False):
 
     Auth resolution order (mirrors the TypeScript SDK / Python GatewayProvider):
       1. Explicit ``platform_token`` -> platform mode (Bearer in Authorization header)
-      2. ``OTARI_AI_TOKEN`` (or legacy ``GATEWAY_PLATFORM_TOKEN``) env var
-         (when no ``api_key``) -> platform mode
-      3. ``api_key`` or ``GATEWAY_API_KEY`` env var -> non-platform mode (``Otari-Key`` header)
+      2. ``OTARI_AI_TOKEN`` env var (when no ``api_key``) -> platform mode
+      3. ``api_key`` or ``OTARI_API_KEY`` env var -> non-platform mode (``Otari-Key`` header)
       4. No credentials -> non-platform mode, no auth header
 
     In platform mode, ``api_base`` defaults to the hosted gateway at
-    ``https://api.otari.ai`` when neither the option nor ``GATEWAY_API_BASE``
+    ``https://api.otari.ai`` when neither the option nor ``OTARI_API_BASE``
     is set.
     """
 

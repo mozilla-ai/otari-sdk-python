@@ -140,7 +140,7 @@ def _sse(*events: str) -> bytes:
 
 class TestConstructor:
     def test_throws_when_api_base_missing(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        for name in ("GATEWAY_API_BASE", "OTARI_AI_TOKEN", "GATEWAY_PLATFORM_TOKEN"):
+        for name in ("OTARI_API_BASE", "OTARI_AI_TOKEN"):
             monkeypatch.delenv(name, raising=False)
         with pytest.raises(ValueError, match="api_base is required"):
             OtariClient()
@@ -163,7 +163,7 @@ class TestConstructor:
         assert client._base_url == "http://localhost:8000/api/v1"
 
     def test_falls_back_to_env_var(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("GATEWAY_API_BASE", "http://env-gateway:9000")
+        monkeypatch.setenv("OTARI_API_BASE", "http://env-gateway:9000")
         client = OtariClient()
         assert client._base_url == "http://env-gateway:9000/api/v1"
 
@@ -191,12 +191,12 @@ class TestAuthModes:
         assert client._api.default_headers["Otari-Key"] == "Bearer vk_123"
 
     def test_api_key_overrides_platform_token_env(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        monkeypatch.setenv("GATEWAY_PLATFORM_TOKEN", "tk_env")
+        monkeypatch.setenv("OTARI_AI_TOKEN", "tk_env")
         client = OtariClient(api_base="http://localhost:8000", api_key="vk_123")
         assert client.platform_mode is False
 
     def test_hosted_default_base_in_platform_mode(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        for name in ("GATEWAY_API_BASE", "OTARI_AI_TOKEN", "GATEWAY_PLATFORM_TOKEN"):
+        for name in ("OTARI_API_BASE", "OTARI_AI_TOKEN"):
             monkeypatch.delenv(name, raising=False)
         client = OtariClient(platform_token="tk_x")  # noqa: S106
         assert client._base_url == "https://api.otari.ai/api/v1"

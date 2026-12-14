@@ -1,8 +1,8 @@
 """Quick smoke test for the otari Python SDK (asynchronous client).
 
 Reads credentials from the SDK's documented environment variables:
-``GATEWAY_API_BASE`` (optional; defaults to the hosted gateway in platform
-mode) and ``OTARI_AI_TOKEN`` (or the legacy ``GATEWAY_PLATFORM_TOKEN``).
+``OTARI_API_BASE`` (optional; defaults to the hosted gateway in platform
+mode) and ``OTARI_AI_TOKEN``.
 """
 
 import asyncio
@@ -11,7 +11,7 @@ from otari import AsyncOtariClient, OtariError
 
 
 async def main() -> None:
-    # Credentials are picked up from GATEWAY_API_BASE / OTARI_AI_TOKEN.
+    # Credentials are picked up from OTARI_API_BASE / OTARI_AI_TOKEN.
     client = AsyncOtariClient()
 
     async with client:

@@ -42,7 +42,7 @@ together before changing request behavior.
 Resolved in `_base.py` from constructor args, then environment:
 - **Platform** (`OTARI_AI_TOKEN` / `platform_token`): `Authorization: Bearer <token>`, base URL
   defaults to `https://api.otari.ai`.
-- **Self-hosted** (`api_key` + `api_base`, env `GATEWAY_API_KEY` / `GATEWAY_API_BASE`):
+- **Self-hosted** (`api_key` + `api_base`, env `OTARI_API_KEY` / `OTARI_API_BASE`):
   `Otari-Key` header; `api_base` is **required** in this mode.
 Error mapping applies in both modes; do not regress one when changing the other.
 

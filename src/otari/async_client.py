@@ -101,12 +101,11 @@ class AsyncOtariClient(_BaseOtariClient):
 
     Args:
         api_base: Origin of the gateway, without a path prefix. Falls back
-            to ``GATEWAY_API_BASE``; in platform mode defaults to
+            to ``OTARI_API_BASE``; in platform mode defaults to
             ``https://api.otari.ai``.
-        api_key: API key for non-platform mode (``GATEWAY_API_KEY``).
-        platform_token: Platform token (``OTARI_AI_TOKEN`` / legacy
-            ``GATEWAY_PLATFORM_TOKEN``).
-        admin_key: Master/admin key for the control-plane (``GATEWAY_ADMIN_KEY``).
+        api_key: API key for non-platform mode (``OTARI_API_KEY``).
+        platform_token: Platform token (``OTARI_AI_TOKEN``).
+        admin_key: Master/admin key for the control-plane (``OTARI_ADMIN_KEY``).
         default_headers: Additional default headers sent with every request.
         timeout: Per-request timeout (seconds) for streaming and MCP requests.
     """
@@ -162,7 +161,7 @@ class AsyncOtariClient(_BaseOtariClient):
         """Typed client for the management endpoints (keys, users, budgets, pricing, usage).
 
         Requires an admin credential: pass ``admin_key`` (the gateway master key),
-        set ``GATEWAY_ADMIN_KEY``, or use ``platform_token``.
+        set ``OTARI_ADMIN_KEY``, or use ``platform_token``.
         """
         if not self._admin_token:
             msg = (
