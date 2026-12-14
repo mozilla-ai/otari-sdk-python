@@ -215,6 +215,7 @@ if isinstance(meta.cost, CostReported):
 | `deployment_paid` | `Otari-Deployment-Paid` | `bool \| None` |
 | `duration_ms` | `Otari-Response-Duration-Ms` (for a stream, the time until it opened) | `int \| None` |
 | `cost` | the body's `usage.cost_usd`, `usage.pricing_source`, `usage.tool_cost_usd` | `CostReported \| CostNotReported` |
+| `idempotent_replayed` | `Otari-Idempotent-Replayed`: `True` when a call sent with `idempotency_key` was answered from the stored response (see [Retrying safely](#retrying-safely-idempotency-key)) | `bool \| None` |
 
 A field is `None` when the gateway did not send it or sent a value the SDK
 could not parse. **Absent is not zero**: `None` never means `0` or `False`.
@@ -433,7 +434,7 @@ Any other code, or none, falls back to the HTTP status, and the code is still ex
 | 401, 403 | `AuthenticationError` | Invalid or missing credentials (a 403 with a known code above maps by code) |
 | 402 | `InsufficientFundsError` | Funds or pricing missing |
 | 404 | `ModelNotFoundError` | Model not found, or no provider key configured for the requested provider. The exception's `message` carries the gateway's detail. |
-| 409 | `BatchNotCompleteError` | Batch results requested before the batch finished |
+| 409 | `BatchNotCompleteError` | Batch results requested before the batch finished. Also the 409 for a call sent with `idempotency_key` whose original is still running (see [Retrying safely](#retrying-safely-idempotency-key)) |
 | 424 | `ProviderSetupError` | The gateway is not set up to serve the request |
 | 429 | `RateLimitError` | Rate limit exceeded (includes `retry_after`) |
 | 502, other 5xx | `UpstreamProviderError` | Upstream provider unreachable |
@@ -608,6 +609,91 @@ either form.
   runs until the gateway answers.
 - Cancelling or timing out stops the gateway from generating more, but the work
   it already did may still be charged.
+
+### Retrying safely (Idempotency-Key)
+
+A buffered (non-streaming) call can lose its response after the gateway has
+already run and billed it: the connection drops, or one of your timeouts fires.
+Retrying blindly would run and bill it again. To make that retry safe, opt in by
+passing your own key to `completion`, `message` or `response` (on `OtariClient`,
+`AsyncOtariClient` and their `with_response_metadata` variants):
+
+```python
+import time
+import uuid
+
+import urllib3
+
+from otari import OtariClient, OtariError, RequestTimeoutError
+
+client = OtariClient(api_base="http://localhost:8000", api_key="...")
+params = {
+    "model": "openai:gpt-4o-mini",
+    "messages": [{"role": "user", "content": "Summarize this ticket."}],
+}
+key = str(uuid.uuid4())  # one key per logical request; store it with the request
+
+for attempt in range(5):
+    try:
+        result = client.with_response_metadata.completion(**params, idempotency_key=key)
+        break
+    except (urllib3.exceptions.HTTPError, RequestTimeoutError):
+        time.sleep(2**attempt)  # outcome unknown: resend the same params with the same key
+    except OtariError as e:
+        if e.status_code != 409:
+            raise
+        time.sleep(5)  # the original is still running; wait, then resend with the same key
+else:
+    raise RuntimeError("gave up; the request may or may not have run")
+
+print(result.idempotent_replayed, result.request_id)
+```
+
+How it works and what it does not promise:
+
+- **Opt-in and caller-owned.** The SDK sends the key only in the
+  `Idempotency-Key` header, never in the body. It never generates a key and
+  **never retries on its own**: the loop above is yours. A key is 1 to 255
+  printable ASCII characters with no leading or trailing whitespace (a UUID
+  works); anything else raises `ValueError` before a request is sent, as does
+  a key in `default_headers`.
+- **Same request, same key.** A retry is answered from the stored response only
+  when it is the identical request: the same params and the same values for the
+  headers that change what a request does (`Otari-Tags`, `Otari-Conversation-Id`,
+  `Otari-Router`, `Otari-Web-Search`, `Otari-Web-Fetch`, `Otari-Code-Execution`,
+  `Otari-End-User-Budget`, `anthropic-beta`). Use a new key for any changed
+  request. Never switch keys while the original may still be running: a new key
+  runs and bills again.
+- **Replay indicator.** `result.idempotent_replayed` (also
+  `result.metadata.idempotent_replayed`) is `True` when the gateway answered
+  from its stored response, without calling the provider or billing again;
+  `result.request_id` is then the original request's ID and the body (including
+  `usage.cost_usd`) is the original's. The gateway sends the header only on a
+  replay, so a call it executed has `None`. **`None` does not prove the call ran
+  once**: a gateway that ignores the key never sends the header either.
+- **Lost responses.** The SDK reports a dropped connection with the same error
+  as without a key (urllib3's `ProtocolError` or another `urllib3` transport
+  error), and an explicit timeout as `RequestTimeoutError`. Neither means the
+  call failed: the outcome is unknown, so resend with the same key.
+- **In flight and conflicts.** A retry while the original is still running gets
+  HTTP 409 with `Retry-After: 5`; reusing a key for a different request gets
+  HTTP 422. The gateway sends no error code that tells these apart from other
+  409 and 422 answers, so the SDK does not classify them: the 409 surfaces as
+  `BatchNotCompleteError` (its status fallback) and the 422 as `OtariError`,
+  each with `status_code` set, `code` set to `None` and `request_id`. Check
+  `status_code`, and read `Retry-After` from `e.original_error.headers`.
+- **Buffered calls only.** `stream=True` with a key raises `ValueError` before a
+  request is sent, because the gateway ignores the key on a stream. MCP
+  execution has no replay (`client_execution_id` is correlation, not
+  idempotency), and no other method takes a key.
+- **Gateway configuration.** Replay works only when the gateway has idempotency
+  enabled: a retention above zero (`idempotency_retention_sec`, 24 hours by
+  default) and `OTARI_SECRET_KEY`, which encrypts the stored response (a
+  SQLite deployment generates one). Otherwise the gateway ignores the key
+  silently and every retry runs and bills again. Even when enabled, a keyed
+  retry runs again if the response was larger than 8 MiB, the retention passed,
+  the secret key was rotated, the original failed, or the gateway stopped after
+  the provider answered but before it stored the response.
 
 ## Development
 

@@ -13,7 +13,7 @@ import re
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING, Any, Generic, TypeGuard, TypeVar
 
-from otari._base import REQUEST_ID_HEADER_NAME, _header_get
+from otari._base import IDEMPOTENT_REPLAYED_HEADER_NAME, REQUEST_ID_HEADER_NAME, _header_get
 
 if TYPE_CHECKING:
     from collections.abc import AsyncIterator, Callable, Iterator
@@ -94,6 +94,13 @@ class ResponseMetadata:
     """``Otari-Response-Duration-Ms``. For a stream, the time until it opened."""
     cost: Cost = field(default=COST_NOT_REPORTED)
     """Inline cost from the response body or the stream's terminal usage event."""
+    idempotent_replayed: bool | None = None
+    """``Otari-Idempotent-Replayed``: ``True`` when the gateway answered a call
+    sent with ``idempotency_key`` from its stored response, without calling the
+    provider or billing again. The gateway sends the header only on a replay, so
+    ``None`` is the usual value for a call it executed. ``None`` does not prove
+    the call ran once: a gateway with idempotency off ignores the key and never
+    sends the header."""
 
 
 def _parse_int(value: str | None) -> int | None:
@@ -116,6 +123,18 @@ def _parse_bool(value: str | None) -> bool | None:
     return None
 
 
+def _parse_flag(value: str | None) -> bool | None:
+    """Parse a boolean header case-insensitively (``true`` / ``false``)."""
+    if value is None:
+        return None
+    lowered = value.strip().lower()
+    if lowered == "true":
+        return True
+    if lowered == "false":
+        return False
+    return None
+
+
 def _parse_str(value: str | None) -> str | None:
     if value is None or value == "":
         return None
@@ -132,6 +151,7 @@ def metadata_from_headers(headers: Any) -> ResponseMetadata:
         fallback=_parse_bool(_header_get(headers, FALLBACK_HEADER_NAME)),
         deployment_paid=_parse_bool(_header_get(headers, DEPLOYMENT_PAID_HEADER_NAME)),
         duration_ms=_parse_int(_header_get(headers, RESPONSE_DURATION_MS_HEADER_NAME)),
+        idempotent_replayed=_parse_flag(_header_get(headers, IDEMPOTENT_REPLAYED_HEADER_NAME)),
     )
 
 
@@ -220,6 +240,11 @@ class OtariResponse(Generic[_T]):
     data: _T
     request_id: str | None
     metadata: ResponseMetadata = field(default_factory=ResponseMetadata)
+
+    @property
+    def idempotent_replayed(self) -> bool | None:
+        """Shortcut for ``metadata.idempotent_replayed``."""
+        return self.metadata.idempotent_replayed
 
 
 class _StreamMetadataMixin:

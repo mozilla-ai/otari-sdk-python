@@ -28,6 +28,10 @@ together before changing request behavior.
   - `client.py` / `async_client.py`: ergonomic `OtariClient` / `AsyncOtariClient` with
     `completion`, `response`, `message`, `embedding`, `moderation`, `rerank`, `list_models`,
     batch operations, and a `control_plane` accessor.
+    Buffered `completion` / `response` / `message` (and their `with_response_metadata`
+    variants) take a keyword-only, caller-owned `idempotency_key`: validated locally by
+    `_BaseOtariClient._idempotency_key` (rejected with `stream=True`), sent only as the
+    `Idempotency-Key` header through the generated core, never auto-generated or retried.
   - `_base.py`: shared logic: auth-mode resolution, default headers, URL normalization, and
     the single seam where generated `ApiException` is caught and mapped to typed errors.
   - `_streaming.py`: hand-written SSE shim. The generated core buffers and **cannot stream**,

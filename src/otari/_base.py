@@ -52,6 +52,13 @@ ATTEMPT_ID_HEADER_NAME = "Otari-Attempt-ID"
 ERROR_CODE_HEADER_NAME = "Otari-Error-Code"
 BUDGET_SCOPE_HEADER_NAME = "Otari-Budget-Scope"
 END_USER_BUDGET_HEADER_NAME = "Otari-End-User-Budget"
+IDEMPOTENCY_KEY_HEADER_NAME = "Idempotency-Key"
+IDEMPOTENT_REPLAYED_HEADER_NAME = "Otari-Idempotent-Replayed"
+
+# The gateway accepts 1 to 255 printable ASCII characters (0x20 to 0x7E) with no
+# leading or trailing whitespace; anything else is a 400 before admission.
+MAX_IDEMPOTENCY_KEY_LENGTH = 255
+_IDEMPOTENCY_KEY_RE = re.compile(r"[\x21-\x7e](?:[\x20-\x7e]{0,253}[\x21-\x7e])?")
 
 # A gateway error code is a short snake_case token. Anything else (a number, a
 # provider's own code shape, a proxy's garbage) is treated as no code at all.
@@ -193,6 +200,42 @@ class _BaseOtariClient:
     def _timeout_plan(self, request_options: RequestOptions | None) -> TimeoutPlan:
         """Resolve the timeouts for one call (per-call options over client settings)."""
         return TimeoutPlan.resolve(self._legacy_timeout, self._client_timeouts, request_options)
+
+    # -- Idempotency --------------------------------------------------------
+
+    def _idempotency_key(self, key: str | None, *, stream: bool | None) -> str | None:
+        """Validate a caller's ``Idempotency-Key`` before any I/O; return it unchanged.
+
+        ``None`` (the default) sends no header. A key is accepted only on a
+        buffered call: the gateway silently ignores it on a stream, which would
+        suggest a protection the request does not have. It is also refused when
+        ``default_headers`` already carries the header, so exactly one value is
+        sent and it is the one passed here.
+        """
+        if key is None:
+            return None
+        if not isinstance(key, str):
+            msg = f"idempotency_key must be a str, not {type(key).__name__}"
+            raise TypeError(msg)
+        if stream:
+            msg = (
+                "idempotency_key is not supported for streaming requests: the gateway "
+                "ignores the key on a stream, so a retry would run and bill again."
+            )
+            raise ValueError(msg)
+        if not _IDEMPOTENCY_KEY_RE.fullmatch(key):
+            msg = (
+                f"idempotency_key must be 1 to {MAX_IDEMPOTENCY_KEY_LENGTH} printable ASCII "
+                "characters with no leading or trailing whitespace."
+            )
+            raise ValueError(msg)
+        if any(name.lower() == IDEMPOTENCY_KEY_HEADER_NAME.lower() for name in self._default_headers):
+            msg = (
+                f"default_headers already sets {IDEMPOTENCY_KEY_HEADER_NAME}; pass the key "
+                "only as idempotency_key, one per request."
+            )
+            raise ValueError(msg)
+        return key
 
     # -- Error handling -----------------------------------------------------
 
