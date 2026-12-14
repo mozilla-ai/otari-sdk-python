@@ -42,6 +42,7 @@ from otari.errors import (
     UnsupportedCapabilityError,
     UpstreamProviderError,
 )
+from otari.types import BatchResult, BatchResultItem
 
 PROVIDER_NAME = "gateway"
 API_KEY_HEADER_NAME = "Otari-Key"
@@ -514,6 +515,24 @@ _PROVIDER_SETUP_CODES = frozenset(
 _RATE_LIMIT_CODES = frozenset({"rate_limited", "upstream_rate_limited"})
 _INSUFFICIENT_FUNDS_CODES = frozenset({"insufficient_funds", "pricing_required"})
 _MODEL_NOT_FOUND_CODES = frozenset({"model_not_found", "invalid_model"})
+
+
+def batch_result_from(data: Any) -> BatchResult:
+    """Build a :class:`~otari.types.BatchResult` from the generated core's answer.
+
+    The core returns a typed ``BatchResultsResponse`` whose items are models; a
+    plain dict is accepted too. Items are flattened to plain dicts (the shape of
+    ``BatchResultItem.result`` and ``.error``).
+    """
+    raw = data.get("results") if isinstance(data, dict) else getattr(data, "results", None)
+    items: list[BatchResultItem] = []
+    for entry in raw or []:
+        to_dict = getattr(entry, "to_dict", None)
+        row: dict[str, Any] = to_dict() if callable(to_dict) else entry
+        items.append(
+            BatchResultItem(custom_id=row["custom_id"], result=row.get("result"), error=row.get("error"))
+        )
+    return BatchResult(results=items)
 
 
 def map_api_exception(error: ApiException) -> OtariError:

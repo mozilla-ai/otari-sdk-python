@@ -38,6 +38,7 @@ from otari._base import (
     _as_dict,
     _BaseOtariClient,
     _url_encode,
+    batch_result_from,
     build_request,
     no_redirect_retries,
 )
@@ -710,25 +711,13 @@ class OtariClient(_BaseOtariClient):
         Raises:
             BatchNotCompleteError: If the batch is not yet complete (HTTP 409).
         """
-        from otari.types import BatchResult as BatchResultType  # noqa: PLC0415
-        from otari.types import BatchResultItem  # noqa: PLC0415
-
         data = self._call(
             lambda t: self._batches.batches_retrieve_batch_results(
                 batch_id, provider, _request_timeout=t
             ),
             request_options,
         )
-        results = data.get("results", []) if isinstance(data, dict) else []
-        items = [
-            BatchResultItem(
-                custom_id=entry["custom_id"],
-                result=entry.get("result"),
-                error=entry.get("error"),
-            )
-            for entry in results
-        ]
-        return BatchResultType(results=items)
+        return batch_result_from(data)
 
     # -- Internal helpers ---------------------------------------------------
 
