@@ -38,6 +38,7 @@ from otari._base import (
     _as_dict,
     _BaseOtariClient,
     _url_encode,
+    batch_list_from,
     batch_result_from,
     build_request,
     no_redirect_retries,
@@ -700,8 +701,7 @@ class OtariClient(_BaseOtariClient):
             ),
             request_options,
         )
-        data = result.get("data", []) if isinstance(result, dict) else []
-        return list(data)
+        return batch_list_from(result)
 
     def retrieve_batch_results(
         self, batch_id: str, provider: str, *, request_options: RequestOptions | None = None
