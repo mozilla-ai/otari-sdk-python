@@ -353,6 +353,17 @@ def _as_dict(result: Any) -> dict[str, Any]:
     raise TypeError(msg)
 
 
+def _without_userinfo(url: str) -> str:
+    """Return ``url`` with any ``user:password@`` part removed, for messages."""
+    try:
+        parts = urllib.parse.urlsplit(url)
+    except ValueError:
+        return "<unparseable location>"
+    if "@" not in parts.netloc:
+        return url
+    return urllib.parse.urlunsplit(parts._replace(netloc=parts.netloc.rpartition("@")[2]))
+
+
 def _parse_unsupported_provider(detail: str) -> str:
     """Parse the provider name from a gateway 400 detail string.
 
@@ -577,7 +588,8 @@ def map_api_exception(error: ApiException) -> OtariError:
 
     if status in _REDIRECT_STATUSES:
         location = _header_get(headers, "location")
-        target = f" to {location}" if location else ""
+        # The message may be logged, so it never repeats userinfo from the target.
+        target = f" to {_without_userinfo(location)}" if location else ""
         return RedirectError(
             f"The gateway answered with a redirect{target}, which the SDK does not follow. "
             "Set api_base to the address the gateway answers on.",
