@@ -27,6 +27,7 @@ from otari.errors import (
     InsufficientFundsError,
     ModelNotFoundError,
     OtariError,
+    PermissionDeniedError,
     RateLimitError,
     UnsupportedCapabilityError,
     UpstreamProviderError,
@@ -458,8 +459,10 @@ class TestErrorDetails:
         }
         mock_rest(status=403, body={"detail": detail})
         client = OtariClient(api_base="http://localhost:8000", **credentials)
-        with pytest.raises(AuthenticationError) as exc_info:
+        with pytest.raises(PermissionDeniedError) as exc_info:
             client.completion(model="m", messages=[{"role": "user", "content": "Hi"}])
+        assert not isinstance(exc_info.value, AuthenticationError)
+        assert exc_info.value.code == "guardrail_violation"
         assert json.loads(exc_info.value.message) == detail
 
     def test_rate_limit_carries_retry_after(self, mock_rest: Any) -> None:
