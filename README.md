@@ -27,7 +27,7 @@ responses and typed errors. The same client works against both ways of running O
 | Where | [otari.ai](https://otari.ai/), a US region and an EU region | A gateway you run ([self-hosted quickstart](https://github.com/mozilla-ai/otari/blob/main/docs/self-hosted-quickstart.md)) |
 | Origin | `https://api.otari.ai` (US, the default) or `https://eu.api.otari.ai` (EU) | Your own, for example `http://localhost:8000` |
 | Credential | A workspace API key created in the dashboard | An API key you create on your gateway |
-| Environment | `OTARI_AI_TOKEN` (and `OTARI_API_BASE` for the EU region) | `OTARI_API_BASE` and `OTARI_API_KEY` |
+| Environment | `OTARI_AI_TOKEN`; for US, unset `OTARI_API_BASE`; for EU, set it to the EU origin ([setup](#hosted-mode)) | `OTARI_API_BASE` and `OTARI_API_KEY`, with `OTARI_AI_TOKEN` unset ([setup](#self-hosted-mode)) |
 
 > New to Otari? The [Otari repo](https://github.com/mozilla-ai/otari) explains what it is and why you would use it.
 
@@ -143,12 +143,17 @@ export OTARI_AI_TOKEN="<your workspace API key>"
 export OTARI_API_BASE="https://eu.api.otari.ai"
 ```
 
-If a stale `OTARI_API_BASE` is left over in your shell from another setup, either unset it to use the US default or set
-it to your region's official origin:
+If a stale `OTARI_API_BASE` is left over in your shell from another setup, run one of these, not both. For the US
+region, unset it so the SDK default applies:
 
 ```bash
-unset OTARI_API_BASE                                # US region: the SDK default applies
-export OTARI_API_BASE="https://eu.api.otari.ai"     # EU region
+unset OTARI_API_BASE
+```
+
+For the EU region, set it to the EU origin:
+
+```bash
+export OTARI_API_BASE="https://eu.api.otari.ai"
 ```
 
 Custom origins are supported, but the SDK sends your credential to whatever origin you name: point it only at an origin
@@ -426,6 +431,8 @@ Submit many requests as a single batch job, poll for status, then fetch results 
 endpoints are scoped to a `provider`.
 
 ```python
+import time
+
 PROVIDER = "<provider>"  # the provider that serves the batch
 
 batch = client.create_batch(
@@ -444,25 +451,33 @@ batch = client.create_batch(
     }
 )
 
-# Poll for status.
+# Poll until the batch reaches a final status.
+FINAL = {"completed", "failed", "expired", "cancelled"}
 status = client.retrieve_batch(batch.id, provider=PROVIDER)
+while status.status not in FINAL:
+    time.sleep(30)
+    status = client.retrieve_batch(batch.id, provider=PROVIDER)
+
+# Fetch results once complete (raises BatchNotCompleteError on HTTP 409 if it is not).
+# Next release: 0.74.0 returns an empty list of results.
+if status.status == "completed":
+    results = client.retrieve_batch_results(batch.id, provider=PROVIDER)
+    for item in results.results:
+        print(item.custom_id, item.result)
 
 # List batches for a provider (next release: 0.74.0 returns an empty list).
 batches = client.list_batches(PROVIDER, {"limit": 20})
+```
 
-# Fetch results once complete (raises BatchNotCompleteError on HTTP 409).
-# Next release: 0.74.0 returns an empty list of results.
-results = client.retrieve_batch_results(batch.id, provider=PROVIDER)
-for item in results.results:
-    print(item.custom_id, item.result)
+To stop a batch that is still running, cancel it instead of waiting for it:
 
-# Cancel a running batch.
+```python
 client.cancel_batch(batch.id, provider=PROVIDER)
 ```
 
 > **Next release.** In 0.74.0, `retrieve_batch_results` returns an empty `results` list even for a completed batch
-> (fixed in [#262](https://github.com/mozilla-ai/otari-sdk-python/pull/262), merged), and `list_batches` returns an
-> empty list (fixed in the open [#264](https://github.com/mozilla-ai/otari-sdk-python/pull/264)). The other calls in
+> (fixed by [#262](https://github.com/mozilla-ai/otari-sdk-python/pull/262)), and `list_batches` returns an
+> empty list (fixed by [#264](https://github.com/mozilla-ai/otari-sdk-python/pull/264)). Both fixes are on `main`. The other calls in
 > this example work with 0.74.0. Once released, `list_batches` returns the same batch objects as `retrieve_batch`.
 
 ### Response metadata
@@ -682,17 +697,18 @@ to bound those calls; a per-call `RequestOptions` applies on top of either form.
 
 **Caveats:**
 
-- Synchronous non-streaming calls use urllib3, which applies `total` to connecting and to each socket read rather than
-  as one wall clock. Waiting for the response headers is bounded exactly, but a body that trickles in slowly can overrun
-  `total` by up to one read interval. urllib3 also retries a timed-out connection (up to three times), and a timed-out
-  read of an idempotent `GET`, so those can take a multiple of the budget. The async client bounds the whole call with
-  `asyncio.timeout`, so its `total` is a wall clock.
+- Synchronous non-streaming calls use urllib3, which applies `total` to connecting and to each individual socket read,
+  not as one wall clock. A response body that keeps trickling in, with each read arriving within `total`, can take much
+  longer than `total` overall. urllib3 also retries a timed-out connection (up to three times), and a timed-out read of
+  an idempotent `GET`, so those can take a multiple of the budget. The async client bounds the await with
+  `asyncio.timeout`, so its `total` is a wall clock for your code.
 - On the synchronous streaming path, `headers` bounds connecting and waiting for the headers separately (the async
   client bounds them together).
 - The async client runs non-streaming calls in a worker thread (`asyncio.to_thread`), because the generated core is
   synchronous. Cancelling the task, or your `asyncio.timeout` firing, returns control at once, but the worker thread
   keeps the HTTP request running until it finishes, and `asyncio.run()` waits for that thread when it exits. With an
-  explicit `total`, the thread is bounded by the same budget; without one, it runs until the gateway answers.
+  explicit `total`, that thread's urllib3 reads are bounded individually as described above (not as one wall clock);
+  without one, it runs until the gateway answers.
 - Cancelling or timing out only stops your code from waiting. The gateway may keep processing the request, and it may
   still be billed. Treat the outcome as unknown, and see [Retrying safely](#retrying-safely-idempotency-key) before you
   resend a call.
@@ -731,8 +747,12 @@ for attempt in range(5):
         if e.status_code != 409:
             raise
         # The original is still running: wait as the gateway asks, then resend with the same key.
-        headers = getattr(e.original_error, "headers", None) or {}
-        time.sleep(int(headers.get("Retry-After", 5)))
+        headers = {k.lower(): v for k, v in (getattr(e.original_error, "headers", None) or {}).items()}
+        try:
+            delay = max(0, int(headers.get("retry-after", "")))
+        except ValueError:
+            delay = 5  # missing, an HTTP date, or malformed: use a fallback
+        time.sleep(delay)
 else:
     raise RuntimeError("gave up; the request may or may not have run")
 
@@ -753,8 +773,8 @@ How it works and what it does not promise:
   original may still be running: a new key runs and bills again.
 - **Replay indicator.** `result.idempotent_replayed` (also `result.metadata.idempotent_replayed`) is `True` when the
   gateway answered from its stored response, without calling the provider or billing again; `result.request_id` (the
-  `Otari-Request-ID` the gateway sent, `None` when it sent none) is then the original request's ID and the body (including `usage.cost_usd`) is the original's. The gateway sends the header
-  only on a replay, so a call it executed has `None`. **`None` does not prove the call ran once**: a gateway that
+  `Otari-Request-ID` the gateway sent, `None` when it sent none) is then the original request's ID and the body (including `usage.cost_usd`) is the original's. The gateway sends
+  `Otari-Idempotent-Replayed` only on a replay, so a call it executed has `None`. **`None` does not prove the call ran once**: a gateway that
   ignores the key never sends the header either.
 - **Lost responses.** The SDK reports a dropped connection with the same error as without a key (urllib3's
   `ProtocolError` or another `urllib3` transport error), and an explicit timeout as `RequestTimeoutError`. Neither means
@@ -826,7 +846,7 @@ By HTTP status (all releases):
 > **Next release.** In 0.74.0 a 403 is always `AuthenticationError`, a 424 is a plain `OtariError`, and mapped errors
 > carry no `code`, `request_id` or `budget_scope`.
 
-From the next release, the gateway's stable error code decides the class first, and every mapped error carries
+From the next release, after the redirect and moderation checks below, the gateway's stable error code decides the class, and every mapped error carries
 `status_code`, `code` and `request_id`:
 
 ```python
@@ -873,7 +893,8 @@ except RateLimitError as e:
 | `model_not_found`, `invalid_model` | `ModelNotFoundError` | Includes the HTTP 400 `invalid_model` answer. Not an SDK failure: choose another model |
 
 A redirect (`RedirectError`) and the HTTP 400 that names a provider without moderation support
-(`UnsupportedCapabilityError`) are decided before the code is read. Any other code, or none, falls back to the status
+(`UnsupportedCapabilityError`) take precedence in class selection; the error still carries the gateway's `code` when
+one was sent. Any other code, or none, falls back to the status
 table above. A streamed request the gateway refuses before its first
 chunk raises the same errors.
 
