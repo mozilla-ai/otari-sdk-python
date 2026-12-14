@@ -47,7 +47,7 @@ from tests.unit.test_client import (
 
 class TestConstructor:
     def test_throws_when_api_base_missing(self, monkeypatch: pytest.MonkeyPatch) -> None:
-        for name in ("GATEWAY_API_BASE", "OTARI_AI_TOKEN", "GATEWAY_PLATFORM_TOKEN"):
+        for name in ("OTARI_API_BASE", "OTARI_AI_TOKEN"):
             monkeypatch.delenv(name, raising=False)
         with pytest.raises(ValueError, match="api_base is required"):
             AsyncOtariClient()

@@ -55,7 +55,7 @@ RESULT = {
 async def client(request, auth_mode, monkeypatch):
     for name in (
         "HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY", "http_proxy", "https_proxy", "all_proxy",
-        "OTARI_AI_TOKEN", "GATEWAY_PLATFORM_TOKEN", "GATEWAY_API_KEY",
+        "OTARI_AI_TOKEN", "OTARI_API_KEY",
     ):
         monkeypatch.delenv(name, raising=False)
     kwargs = {auth_mode: "test-secret"}

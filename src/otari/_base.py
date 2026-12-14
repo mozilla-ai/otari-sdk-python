@@ -41,7 +41,7 @@ if TYPE_CHECKING:
     import httpx
 
 PROVIDER_NAME = "gateway"
-GATEWAY_HEADER_NAME = "Otari-Key"
+API_KEY_HEADER_NAME = "Otari-Key"
 
 # Otari sets these on inference responses. Lookup is case-insensitive, so the casing is documentary.
 REQUEST_ID_HEADER_NAME = "Otari-Request-ID"
@@ -57,13 +57,11 @@ _DEFAULT_PLATFORM_API_BASE = "https://api.otari.ai"
 # the generated core's operation paths already carry it.
 API_ROOT = "/api/v1"
 
-_ENV_API_BASE = "GATEWAY_API_BASE"
-_ENV_API_KEY = "GATEWAY_API_KEY"
-# Matches the gateway server's own alias chain (OTARI_AI_TOKEN preferred).
+_ENV_API_BASE = "OTARI_API_BASE"
+_ENV_API_KEY = "OTARI_API_KEY"
 _ENV_PLATFORM_TOKEN = "OTARI_AI_TOKEN"  # noqa: S105
-_ENV_PLATFORM_TOKEN_LEGACY = "GATEWAY_PLATFORM_TOKEN"  # noqa: S105
 # Admin/master credential for the control-plane (management) endpoints.
-_ENV_ADMIN_KEY = "GATEWAY_ADMIN_KEY"
+_ENV_ADMIN_KEY = "OTARI_ADMIN_KEY"
 
 
 class _BaseOtariClient:
@@ -87,12 +85,7 @@ class _BaseOtariClient:
         admin_key: str | None = None,
         default_headers: dict[str, str] | None = None,
     ) -> None:
-        # Canonical OTARI_AI_TOKEN wins over the legacy GATEWAY_PLATFORM_TOKEN.
-        resolved_platform_token = (
-            platform_token
-            or os.environ.get(_ENV_PLATFORM_TOKEN)
-            or os.environ.get(_ENV_PLATFORM_TOKEN_LEGACY)
-        )
+        resolved_platform_token = platform_token or os.environ.get(_ENV_PLATFORM_TOKEN)
         resolved_api_key = api_key or os.environ.get(_ENV_API_KEY, "")
 
         # Platform mode activates when a platform token is available and the
@@ -135,7 +128,7 @@ class _BaseOtariClient:
 
         # Auth resolution (same logic as TS SDK / Python GatewayProvider):
         # 1. Explicit platform_token -> platform mode (Bearer Authorization)
-        # 2. OTARI_AI_TOKEN (or legacy GATEWAY_PLATFORM_TOKEN) env + no api_key
+        # 2. OTARI_AI_TOKEN env + no api_key
         #    option -> platform mode
         # 3. Otherwise -> non-platform mode (Otari-Key header)
         if resolved_platform_token and not api_key:
@@ -148,7 +141,7 @@ class _BaseOtariClient:
             self._platform_token = None
             self._api_key = resolved_api_key or None
             if resolved_api_key:
-                headers[GATEWAY_HEADER_NAME] = f"Bearer {resolved_api_key}"
+                headers[API_KEY_HEADER_NAME] = f"Bearer {resolved_api_key}"
 
         # Default headers fed into the generated ApiClient and the streaming
         # shim's httpx requests. Includes the auth header for the active mode.
@@ -159,7 +152,7 @@ class _BaseOtariClient:
         # ``Otari-Key`` virtual key used for inference. In platform mode the
         # platform token already serves as that bearer; for a self-hosted
         # gateway the caller passes the master key as ``admin_key`` (or via
-        # ``GATEWAY_ADMIN_KEY``).
+        # ``OTARI_ADMIN_KEY``).
         self._admin_token: str | None = (
             admin_key or os.environ.get(_ENV_ADMIN_KEY) or resolved_platform_token
         )

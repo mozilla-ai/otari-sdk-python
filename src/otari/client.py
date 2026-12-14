@@ -96,7 +96,7 @@ class OtariClient(_BaseOtariClient):
     - **Platform mode**: a Bearer token is sent in the standard ``Authorization``
       header (activated by ``platform_token`` / ``OTARI_AI_TOKEN``).
     - **Non-platform mode**: an API key is sent via the custom ``Otari-Key``
-      header (``api_key`` / ``GATEWAY_API_KEY``).
+      header (``api_key`` / ``OTARI_API_KEY``).
 
     In both modes, gateway errors are mapped to the typed exceptions in
     :mod:`otari.errors`.
@@ -104,13 +104,13 @@ class OtariClient(_BaseOtariClient):
     Args:
         api_base: Origin of the gateway, without a path prefix
             (e.g. ``"http://localhost:8000"``). Falls back to
-            ``GATEWAY_API_BASE``. In platform mode it defaults to the hosted
+            ``OTARI_API_BASE``. In platform mode it defaults to the hosted
             gateway at ``https://api.otari.ai`` when neither is set.
-        api_key: API key for non-platform mode. Falls back to ``GATEWAY_API_KEY``.
+        api_key: API key for non-platform mode. Falls back to ``OTARI_API_KEY``.
         platform_token: Platform token for platform mode. Falls back to the
-            canonical ``OTARI_AI_TOKEN`` (or legacy ``GATEWAY_PLATFORM_TOKEN``).
+            ``OTARI_AI_TOKEN``.
         admin_key: Master/admin key for the control-plane endpoints. Falls back
-            to ``GATEWAY_ADMIN_KEY`` (or the platform token in platform mode).
+            to ``OTARI_ADMIN_KEY`` (or the platform token in platform mode).
         default_headers: Additional default headers sent with every request.
         timeout: Per-request timeout (seconds) for streaming and MCP requests.
     """
@@ -166,7 +166,7 @@ class OtariClient(_BaseOtariClient):
         """Typed client for the management endpoints (keys, users, budgets, pricing, usage).
 
         Requires an admin credential: pass ``admin_key`` (the gateway master key),
-        set ``GATEWAY_ADMIN_KEY``, or use ``platform_token`` (which doubles as the
+        set ``OTARI_ADMIN_KEY``, or use ``platform_token`` (which doubles as the
         control-plane bearer in platform mode).
         """
         if not self._admin_token:

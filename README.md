@@ -67,13 +67,11 @@ For the hosted gateway, set your platform token (no `api_base` needed, it defaul
 export OTARI_AI_TOKEN="tk_your_api_token"
 ```
 
-`GATEWAY_PLATFORM_TOKEN` is kept as a legacy alias for `OTARI_AI_TOKEN`; the canonical name takes precedence when both are set.
-
 For a self-hosted gateway, set the base URL and an API key instead:
 
 ```bash
-export GATEWAY_API_BASE="http://localhost:8000"
-export GATEWAY_API_KEY="your-key-here"
+export OTARI_API_BASE="http://localhost:8000"
+export OTARI_API_KEY="your-key-here"
 ```
 
 Alternatively, pass credentials directly when creating the client (see [Authentication](#authentication)).
@@ -94,7 +92,7 @@ client = OtariClient(
 )
 ```
 
-Set `OTARI_AI_TOKEN` (or the legacy alias `GATEWAY_PLATFORM_TOKEN`) and `OtariClient()` picks up the token automatically.
+Set `OTARI_AI_TOKEN` and `OtariClient()` picks up the token automatically.
 
 **Self-hosted mode**
 
@@ -111,26 +109,24 @@ client = OtariClient(
 )
 ```
 
-Set `GATEWAY_API_BASE` and `GATEWAY_API_KEY` and `OtariClient()` picks them up automatically. Make sure your gateway has provider keys configured (e.g. OpenAI) so it can route requests upstream; see the [otari repo](https://github.com/mozilla-ai/otari) for setup.
+Set `OTARI_API_BASE` and `OTARI_API_KEY` and `OtariClient()` picks them up automatically. Make sure your gateway has provider keys configured (e.g. OpenAI) so it can route requests upstream; see the [otari repo](https://github.com/mozilla-ai/otari) for setup.
 
 **Environment variable quick reference**
 
 | Variable | Mode | Purpose |
 |----------|------|---------|
 | `OTARI_AI_TOKEN` | Platform | Platform token, sent as `Authorization: Bearer …`. |
-| `GATEWAY_PLATFORM_TOKEN` | Platform | Legacy alias for `OTARI_AI_TOKEN` (lower precedence). |
-| `GATEWAY_API_BASE` | Self-hosted | Origin of the gateway, with no path prefix (required in self-hosted mode). |
-| `GATEWAY_API_KEY` | Self-hosted | API key, sent via the `Otari-Key` header. |
-| `GATEWAY_ADMIN_KEY` | Either | Admin/master key for the control-plane endpoints. |
+| `OTARI_API_BASE` | Self-hosted | Origin of the gateway, with no path prefix (required in self-hosted mode). |
+| `OTARI_API_KEY` | Self-hosted | API key, sent via the `Otari-Key` header. |
+| `OTARI_ADMIN_KEY` | Either | Admin/master key for the control-plane endpoints. |
 
 When no explicit credentials are provided, the client reads from these variables:
 
 ```python
 from otari import OtariClient
 
-# Platform mode: OTARI_AI_TOKEN (or legacy GATEWAY_PLATFORM_TOKEN),
-# defaulting to the hosted gateway.
-# Self-hosted: GATEWAY_API_BASE + GATEWAY_API_KEY.
+# Platform mode: OTARI_AI_TOKEN, defaulting to the hosted gateway.
+# Self-hosted: OTARI_API_BASE + OTARI_API_KEY.
 client = OtariClient()
 ```
 
