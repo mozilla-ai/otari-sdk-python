@@ -159,6 +159,12 @@ class TestConstructor:
         with pytest.raises(ValueError, match="without the /api/v1 path prefix"):
             OtariClient(api_base=api_base)
 
+    def test_api_root_error_does_not_echo_the_url(self) -> None:
+        with pytest.raises(ValueError, match="without the /api/v1 path prefix") as excinfo:
+            OtariClient(api_base="http://dummy-user:dummy-pass@localhost:8000/api/v1")
+        assert "dummy-pass" not in str(excinfo.value)
+        assert "localhost" not in str(excinfo.value)
+
     def test_strips_trailing_slash(self) -> None:
         client = OtariClient(api_base="http://localhost:8000/")
         assert client._base_url == "http://localhost:8000/api/v1"

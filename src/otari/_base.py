@@ -136,9 +136,10 @@ class _BaseOtariClient:
         # own operation paths and so is configured with the bare origin.
         cleaned = raw_base.rstrip("/")
         if cleaned.endswith(API_ROOT):
+            # The supplied URL is not echoed: it may carry userinfo credentials.
             msg = (
                 f"api_base must be the gateway origin, without the {API_ROOT} "
-                f"path prefix. Pass {cleaned.removesuffix(API_ROOT).rstrip('/')!r} instead."
+                f"path prefix. Remove {API_ROOT} from the end of api_base."
             )
             raise ValueError(msg)
 
