@@ -1,9 +1,10 @@
 """Control-plane credential scoping.
 
-The control-plane bearer must come from the active mode. A hosted token (an
-``OTARI_AI_TOKEN`` in the environment, or a ``platform_token`` argument) must
-never be sent to a self-hosted gateway, which is a different host; there the
-caller supplies the master key as ``admin_key`` or ``OTARI_ADMIN_KEY``.
+The control-plane bearer must come from the active mode. In self-hosted mode
+the platform token (an ``OTARI_AI_TOKEN`` in the environment, or a
+``platform_token`` argument) is not used as a fallback, so it is not sent to a
+self-hosted gateway, which is a different host; there the caller supplies the
+master key as ``admin_key`` or ``OTARI_ADMIN_KEY``.
 
 All credentials here are dummy values and every request goes through the mocked
 transport.

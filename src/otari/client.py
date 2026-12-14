@@ -118,7 +118,7 @@ class OtariClient(_BaseOtariClient):
             ``OTARI_AI_TOKEN``.
         admin_key: Master/admin key for the control-plane endpoints. Falls back
             to ``OTARI_ADMIN_KEY`` (or the platform token, in platform mode only:
-            a hosted token is never used for a self-hosted gateway).
+            the platform token is not used as a fallback in self-hosted mode).
         default_headers: Additional default headers sent with every request.
         timeout: Either the legacy per-request timeout in seconds, which
             applies only to the raw ``httpx`` requests (streams, audio, file

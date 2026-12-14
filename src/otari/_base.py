@@ -176,8 +176,10 @@ class _BaseOtariClient:
         # gateway the caller passes the master key as ``admin_key`` (or via
         # ``OTARI_ADMIN_KEY``). The fallback is the mode-scoped
         # ``self._platform_token`` (None in self-hosted mode), never the raw
-        # ``resolved_platform_token``: a hosted token found in the environment
-        # must not be sent to a self-hosted gateway, which is a different host.
+        # ``resolved_platform_token``: the platform token is not used as an
+        # automatic fallback in self-hosted mode, so a hosted token found in the
+        # environment is not sent to a self-hosted gateway (a different host).
+        # An explicit ``admin_key`` or ``OTARI_ADMIN_KEY`` still applies.
         self._admin_token: str | None = (
             admin_key or os.environ.get(_ENV_ADMIN_KEY) or self._platform_token
         )
