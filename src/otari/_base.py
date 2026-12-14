@@ -23,8 +23,8 @@ from typing import TYPE_CHECKING, Any, Protocol, TypeVar, cast
 
 import urllib3
 
+import otari
 from otari._client.exceptions import ApiException
-from otari._version import __version__
 from otari.errors import (
     AuthenticationError,
     BatchNotCompleteError,
@@ -43,7 +43,6 @@ if TYPE_CHECKING:
 
 PROVIDER_NAME = "gateway"
 API_KEY_HEADER_NAME = "Otari-Key"
-USER_AGENT = f"otari-python/{__version__}"
 
 # Otari sets these on inference responses. Lookup is case-insensitive, so the casing is documentary.
 REQUEST_ID_HEADER_NAME = "Otari-Request-ID"
@@ -126,7 +125,7 @@ class _BaseOtariClient:
         self._gateway_root_url = cleaned
         self._base_url = f"{self._gateway_root_url}{API_ROOT}"
 
-        headers = {"User-Agent": USER_AGENT}
+        headers = {"User-Agent": sdk_user_agent()}
         for name, value in (default_headers or {}).items():
             headers["User-Agent" if name.lower() == "user-agent" else name] = value
 
@@ -199,6 +198,11 @@ class _BaseOtariClient:
 # ---------------------------------------------------------------------------
 
 _REDIRECT_STATUSES = frozenset({301, 302, 303, 307, 308})
+
+
+def sdk_user_agent() -> str:
+    """Build the User-Agent after the package has initialized its version."""
+    return f"otari-python/{otari.__version__}"
 
 
 def no_redirect_retries() -> urllib3.Retry:
