@@ -1,8 +1,10 @@
 """Exception hierarchy for otari gateway errors.
 
-Mirrors the TypeScript SDK's exception classes. In platform mode,
-OpenAI ``APIStatusError`` status codes are mapped to these typed errors
-so callers can handle specific failure modes.
+Mirrors the TypeScript SDK's exception classes. HTTP errors from the gateway
+are mapped to these typed errors in both auth modes so callers can handle
+specific failure modes. Classification prefers the gateway's stable error code
+(``Otari-Error-Code`` header or ``code`` in the body) and falls back to the HTTP
+status; see :func:`otari._base.map_api_exception`.
 """
 
 from __future__ import annotations
@@ -18,6 +20,12 @@ class OtariError(Exception):
         status_code: HTTP status code from the gateway, if available.
         original_error: The original SDK exception that triggered this error.
         provider_name: Name of the provider that raised the error.
+        code: The gateway's stable error code (for example ``"budget_exceeded"``),
+            when the response carried a well-formed one. ``None`` otherwise.
+        request_id: The ``Otari-Request-ID`` the gateway sent with the error,
+            when it sent a well-formed one. ``None`` when the request never
+            reached the gateway's handlers (a failed authentication, a body that
+            does not validate) or the answer came from a proxy in front of it.
     """
 
     default_message: str = "An error occurred"
@@ -29,12 +37,16 @@ class OtariError(Exception):
         status_code: int | None = None,
         original_error: Exception | None = None,
         provider_name: str | None = None,
+        code: str | None = None,
+        request_id: str | None = None,
     ) -> None:
         self.message = message or self.default_message
         super().__init__(self.message)
         self.status_code = status_code
         self.original_error = original_error
         self.provider_name = provider_name
+        self.code = code
+        self.request_id = request_id
 
     def __str__(self) -> str:
         if self.provider_name:
@@ -65,10 +77,14 @@ class MCPError(OtariError):
         retry_after: str | None = None,
         sign_in_url: str | None = None,
     ) -> None:
-        super().__init__(message, status_code=status_code, provider_name="gateway")
-        self.code = code
+        super().__init__(
+            message,
+            status_code=status_code,
+            provider_name="gateway",
+            code=code,
+            request_id=request_id,
+        )
         self.execution_state = execution_state
-        self.request_id = request_id
         self.retry_after = retry_after
         self.sign_in_url = sign_in_url
 
@@ -78,25 +94,140 @@ class MCPOutcomeUnknownError(MCPError):
 
 
 class AuthenticationError(OtariError):
-    """Raised when authentication with the gateway fails (HTTP 401, 403)."""
+    """Raised when authentication with the gateway fails (HTTP 401, 403).
+
+    A 403 that carries a known gateway error code (such as ``budget_exceeded``
+    or ``model_not_allowed``) is a policy refusal of valid credentials and raises
+    :class:`PermissionDeniedError` instead. A 403 with no code, or with a code
+    this SDK does not know, still raises this class.
+    """
 
     default_message = "Authentication failed"
 
 
+class PermissionDeniedError(OtariError):
+    """Raised when the gateway refuses a request made with valid credentials.
+
+    The gateway sends these refusals with a stable error code, available as
+    :attr:`code`: ``model_not_allowed``, ``model_not_serving``,
+    ``user_blocked``, ``user_mismatch``, ``private_inference_not_allowed``,
+    ``country_not_supported``, ``web_access_disabled``,
+    ``end_user_budget_not_allowed``, ``end_user_limit_reached``,
+    ``guardrail_violation`` and, as :class:`BudgetExceededError`,
+    ``budget_exceeded``. Retrying the same request does not help; the key, the
+    request or the organization's policy has to change.
+
+    This is deliberately not a subclass of :class:`AuthenticationError`: the
+    credentials were accepted, so re-authenticating cannot fix it.
+
+    Attributes:
+        end_user: The service key's end user the refusal names (``end_user`` in
+            the body), sent with ``user_blocked`` and with a ``budget_exceeded``
+            from that end user's own budget. ``None`` otherwise.
+    """
+
+    default_message = "The gateway refused the request"
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        status_code: int | None = None,
+        original_error: Exception | None = None,
+        provider_name: str | None = None,
+        code: str | None = None,
+        request_id: str | None = None,
+        end_user: str | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            status_code=status_code,
+            original_error=original_error,
+            provider_name=provider_name,
+            code=code,
+            request_id=request_id,
+        )
+        self.end_user = end_user
+
+
+class BudgetExceededError(PermissionDeniedError):
+    """Raised when a budget refuses the request (gateway code ``budget_exceeded``).
+
+    Attributes:
+        budget_scope: Which budget refused (``Otari-Budget-Scope``): ``user``
+            for the billed user's own budget, otherwise the ceiling's scope such
+            as ``organization``, ``workspace``, ``workspace_member``,
+            ``org_member`` or ``api_token``.
+        retry_after: Value of the ``Retry-After`` header: seconds until the
+            refusing budget's window ends, when a fresh window would fit the
+            request. This can be days for a monthly budget. ``None`` when the
+            gateway sent none.
+        end_user_budget: The end-user budget the refusal names
+            (``Otari-End-User-Budget``), when the scope is ``user`` and the billed
+            user is a service key's end user.
+    """
+
+    default_message = "Budget exceeded"
+
+    def __init__(
+        self,
+        message: str | None = None,
+        *,
+        status_code: int | None = None,
+        original_error: Exception | None = None,
+        provider_name: str | None = None,
+        code: str | None = None,
+        request_id: str | None = None,
+        end_user: str | None = None,
+        budget_scope: str | None = None,
+        retry_after: str | None = None,
+        end_user_budget: str | None = None,
+    ) -> None:
+        super().__init__(
+            message,
+            status_code=status_code,
+            original_error=original_error,
+            provider_name=provider_name,
+            code=code,
+            request_id=request_id,
+            end_user=end_user,
+        )
+        self.budget_scope = budget_scope
+        self.retry_after = retry_after
+        self.end_user_budget = end_user_budget
+
+
+class ProviderSetupError(OtariError):
+    """Raised when the gateway cannot serve the request until an operator fixes its setup (HTTP 424).
+
+    Gateway codes: ``provider_not_configured`` (nothing declares the model's
+    provider or its key), ``provider_credential_rejected`` (the provider refused
+    the gateway's own credential, not the caller's) and
+    ``guardrail_not_configured``. Nothing a client retries fixes it. A 424 with
+    no code, or with a code this SDK does not know, also raises this class,
+    since the gateway answers 424 only for setup failures.
+    """
+
+    default_message = "The gateway is not set up to serve this request"
+
+
 class ModelNotFoundError(OtariError):
-    """Raised when the requested model is not found (HTTP 404)."""
+    """Raised when the requested model is not found (HTTP 404, or codes ``model_not_found`` and ``invalid_model``)."""
 
     default_message = "Model not found"
 
 
 class InsufficientFundsError(OtariError):
-    """Raised when the user's budget or credits are exhausted (HTTP 402)."""
+    """Raised when funds or pricing are missing (HTTP 402, codes ``insufficient_funds`` and ``pricing_required``).
+
+    A ``budget_exceeded`` refusal (HTTP 403) raises :class:`BudgetExceededError` instead.
+    """
 
     default_message = "Insufficient funds or budget exceeded"
 
 
 class RateLimitError(OtariError):
-    """Raised when the API rate limit is exceeded (HTTP 429).
+    """Raised when the API rate limit is exceeded (HTTP 429, codes ``rate_limited`` and ``upstream_rate_limited``).
 
     Attributes:
         retry_after: Value of the ``Retry-After`` header, when the server
@@ -113,12 +244,16 @@ class RateLimitError(OtariError):
         original_error: Exception | None = None,
         provider_name: str | None = None,
         retry_after: str | None = None,
+        code: str | None = None,
+        request_id: str | None = None,
     ) -> None:
         super().__init__(
             message,
             status_code=status_code,
             original_error=original_error,
             provider_name=provider_name,
+            code=code,
+            request_id=request_id,
         )
         self.retry_after = retry_after
 
@@ -143,12 +278,16 @@ class RedirectError(OtariError):
         original_error: Exception | None = None,
         provider_name: str | None = None,
         location: str | None = None,
+        code: str | None = None,
+        request_id: str | None = None,
     ) -> None:
         super().__init__(
             message,
             status_code=status_code,
             original_error=original_error,
             provider_name=provider_name,
+            code=code,
+            request_id=request_id,
         )
         self.location = location
 
@@ -184,12 +323,16 @@ class BatchNotCompleteError(OtariError):
         provider_name: str | None = None,
         batch_id: str | None = None,
         batch_status: str | None = None,
+        code: str | None = None,
+        request_id: str | None = None,
     ) -> None:
         super().__init__(
             message,
             status_code=status_code,
             original_error=original_error,
             provider_name=provider_name,
+            code=code,
+            request_id=request_id,
         )
         self.batch_id = batch_id
         self.batch_status = batch_status
@@ -215,12 +358,16 @@ class UnsupportedCapabilityError(OtariError):
         provider_name: str | None = None,
         capability: str = "",
         provider: str = "",
+        code: str | None = None,
+        request_id: str | None = None,
     ) -> None:
         super().__init__(
             message,
             status_code=status_code,
             original_error=original_error,
             provider_name=provider_name,
+            code=code,
+            request_id=request_id,
         )
         self.capability = capability
         self.provider = provider

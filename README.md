@@ -385,35 +385,59 @@ client.cancel_batch(batch.id, provider="openai")
 
 ### Error handling
 
-In platform mode, HTTP errors are mapped to typed exceptions:
+HTTP errors from the gateway are mapped to typed exceptions, in both platform and self-hosted mode:
 
 ```python
-from otari import OtariClient, AuthenticationError, RateLimitError
+from otari import AuthenticationError, BudgetExceededError, OtariClient, PermissionDeniedError, RateLimitError
 
 try:
     response = client.completion(
         model="openai:gpt-4o-mini",
         messages=[{"role": "user", "content": "Hello!"}],
     )
+except BudgetExceededError as e:
+    print(f"{e.budget_scope} budget exceeded, resets in {e.retry_after}s (request {e.request_id})")
+except PermissionDeniedError as e:
+    print(f"Refused ({e.code}): {e.message}")
 except AuthenticationError as e:
     print(f"Invalid credentials: {e.message}")
 except RateLimitError as e:
     print(f"Rate limited, retry after: {e.retry_after}")
 ```
 
+Every mapped error carries `status_code`, `code` and `request_id`:
+
+- `code` is the gateway's stable error code, read from the `Otari-Error-Code` header, then `code` in the body (including the Messages envelope), then `detail.code`. It is `None` when the response has none, or when the value is not a snake_case token.
+- `request_id` is the `Otari-Request-ID` header the gateway sent with the refusal, for looking the request up later. It is `None` when the request was rejected before the gateway handled it (a `401`, a `422`) or the answer came from a proxy in front of the gateway.
+
+A known gateway code decides the class first:
+
+| Gateway code | Error Class | Notes |
+|------------|-------------|-------|
+| `budget_exceeded` | `BudgetExceededError` (a `PermissionDeniedError`) | Includes `budget_scope` (`Otari-Budget-Scope`), `retry_after`, and `end_user` / `end_user_budget` for a service key's end user |
+| `model_not_allowed`, `model_not_serving`, `user_blocked`, `user_mismatch`, `private_inference_not_allowed`, `country_not_supported`, `web_access_disabled`, `end_user_budget_not_allowed`, `end_user_limit_reached`, `guardrail_violation` | `PermissionDeniedError` | The credentials were accepted and the request was refused by policy. Not an `AuthenticationError` |
+| `provider_not_configured`, `provider_credential_rejected`, `guardrail_not_configured` | `ProviderSetupError` | HTTP 424: an operator has to fix the gateway's setup; retrying does not help |
+| `rate_limited`, `upstream_rate_limited` | `RateLimitError` | Includes `retry_after` |
+| `insufficient_funds`, `pricing_required` | `InsufficientFundsError` | |
+| `model_not_found`, `invalid_model` | `ModelNotFoundError` | |
+
+Any other code, or none, falls back to the HTTP status, and the code is still exposed as `code`:
+
 | HTTP Status | Error Class | Description |
 |------------|-------------|-------------|
 | 400 (capability) | `UnsupportedCapabilityError` | Selected provider does not support the requested capability |
-| 401, 403 | `AuthenticationError` | Invalid or missing credentials |
-| 402 | `InsufficientFundsError` | Budget or credits exhausted |
+| 401, 403 | `AuthenticationError` | Invalid or missing credentials (a 403 with a known code above maps by code) |
+| 402 | `InsufficientFundsError` | Funds or pricing missing |
 | 404 | `ModelNotFoundError` | Model not found, or no provider key configured for the requested provider. The exception's `message` carries the gateway's detail. |
 | 409 | `BatchNotCompleteError` | Batch results requested before the batch finished |
+| 424 | `ProviderSetupError` | The gateway is not set up to serve the request |
 | 429 | `RateLimitError` | Rate limit exceeded (includes `retry_after`) |
-| 502 | `UpstreamProviderError` | Upstream provider unreachable |
+| 502, other 5xx | `UpstreamProviderError` | Upstream provider unreachable |
 | 504 | `GatewayTimeoutError` | Gateway timed out waiting for provider |
 | 301, 302, 303, 307, 308 | `RedirectError` | Gateway answered with a redirect (includes `location`). The SDK never follows one, because the request carries credentials; set `api_base` to the address the gateway answers on |
+| anything else | `OtariError` | |
 
-`UnsupportedCapabilityError` and `RedirectError` surface in both platform and non-platform modes; the other mappings are platform-mode only.
+A streamed request the gateway refuses before its first chunk raises the same errors.
 
 ### Async usage
 
