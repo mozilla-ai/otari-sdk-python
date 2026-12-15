@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="assets/otari-logo.svg" width="320" alt="otari logo"/>
+  <img src="assets/otari-logo.svg" width="320" alt="Otari logo"/>
 </p>
 
 <div align="center">
@@ -15,7 +15,7 @@
 **The Python client for [Otari](https://github.com/mozilla-ai/otari), the open-source AI gateway behind [otari.ai](https://otari.ai/).**
 One typed interface to many model providers, with budgets, virtual keys and usage tracking handled by the gateway.
 
-[TypeScript SDK](https://github.com/mozilla-ai/otari-sdk-ts) | [Go SDK](https://github.com/mozilla-ai/otari-sdk-go) | [Rust SDK](https://github.com/mozilla-ai/otari-sdk-rust) | [Documentation](https://github.com/mozilla-ai/otari/blob/main/docs/index.md) | [otari.ai](https://otari.ai/)
+[TypeScript SDK](https://github.com/mozilla-ai/otari-sdk-ts) | [Go SDK](https://github.com/mozilla-ai/otari-sdk-go) | [Rust SDK](https://github.com/mozilla-ai/otari-sdk-rust) | [Documentation](https://docs.otari.ai/) | [otari.ai](https://otari.ai/)
 
 </div>
 
@@ -24,19 +24,19 @@ responses and typed errors. The same client works against both ways of running O
 
 | | Hosted | Self-hosted |
 |---|---|---|
-| Where | [otari.ai](https://otari.ai/), a US region and an EU region | A gateway you run ([self-hosted quickstart](https://github.com/mozilla-ai/otari/blob/main/docs/self-hosted-quickstart.md)) |
+| Where | [otari.ai](https://otari.ai/), a US region and an EU region | A gateway you run ([self-hosted quickstart](https://docs.otari.ai/self-hosting/)) |
 | Origin | `https://api.otari.ai` (US, the default) or `https://eu.api.otari.ai` (EU) | Your own, for example `http://localhost:8000` |
 | Credential | A workspace API key created in the dashboard | An API key you create on your gateway |
 | Environment | `OTARI_AI_TOKEN`; for US, unset `OTARI_API_BASE`; for EU, set it to the EU origin ([setup](#hosted-mode)) | `OTARI_API_BASE` and `OTARI_API_KEY`, with `OTARI_AI_TOKEN` unset ([setup](#self-hosted-mode)) |
 
-> New to Otari? The [Otari repo](https://github.com/mozilla-ai/otari) explains what it is and why you would use it.
+> New to Otari? Start with the [Otari documentation](https://docs.otari.ai/).
 
 ## Requirements and installation
 
 ### Requirements
 
 - Python 3.11 or newer
-- An Otari gateway to talk to: a hosted [otari.ai](https://otari.ai/) account, or your own [self-hosted gateway](https://github.com/mozilla-ai/otari/blob/main/docs/self-hosted-quickstart.md)
+- An Otari gateway to talk to: a hosted [otari.ai](https://otari.ai/) account, or your own [self-hosted gateway](https://docs.otari.ai/self-hosting/)
 
 ### Installation
 
@@ -103,7 +103,7 @@ python quickstart.py
 ```
 
 The request then shows up under **Traces**, in its **Requests** view, in the dashboard. For the full hosted walkthrough
-see the [hosted quickstart](https://github.com/mozilla-ai/otari/blob/main/docs/quickstart.md).
+see the [hosted quickstart](https://docs.otari.ai/getting-started/quickstart).
 
 ## Authentication
 
@@ -163,7 +163,7 @@ A key sent to the other region's origin is refused with HTTP 421 naming the host
 Self-hosted mode targets a gateway you run. The API key is sent in the `Otari-Key` header, and `api_base` is required:
 the client cannot guess where you host it. Use an application API key created on your gateway (the `key` returned by
 `POST /api/v1/keys`), not the gateway's master key. Set up the gateway first with the
-[self-hosted quickstart](https://github.com/mozilla-ai/otari/blob/main/docs/self-hosted-quickstart.md), and give it
+[self-hosted quickstart](https://docs.otari.ai/self-hosting/), and give it
 provider credentials so it can reach a model.
 
 ```python
@@ -774,7 +774,7 @@ How it works and what it does not promise:
   key was rotated, the original failed, the gateway stopped after the provider answered but before it stored the
   response, or the gateway's database stayed unreachable for about `idempotency_lease_sec` while the original ran, so
   its claim lapsed and a retry took it over. The gateway's
-  [Retrying safely](https://github.com/mozilla-ai/otari/blob/main/docs/api-reference.md#retrying-safely) reference has
+  [Retrying safely](https://docs.otari.ai/reference/#retrying-safely) reference has
   the details.
 
 ## Errors
@@ -907,10 +907,11 @@ uv run mypy src/
 
 ### Documentation
 
-- **[Otari documentation](https://github.com/mozilla-ai/otari/blob/main/docs/index.md)**: what Otari is and how to use it
-- **[Hosted quickstart](https://github.com/mozilla-ai/otari/blob/main/docs/quickstart.md)**: your first request on otari.ai
-- **[Self-hosted quickstart](https://github.com/mozilla-ai/otari/blob/main/docs/self-hosted-quickstart.md)**: run a gateway yourself
-- **[Models](https://github.com/mozilla-ai/otari/blob/main/docs/models.md)** and **[model providers](https://github.com/mozilla-ai/otari/blob/main/docs/model-providers.md)**: model selectors and provider setup
+- **[Otari documentation](https://docs.otari.ai/)**: what Otari is and how to use it
+- **[Hosted quickstart](https://docs.otari.ai/getting-started/quickstart)**: your first request on otari.ai
+- **[Self-hosted quickstart](https://docs.otari.ai/self-hosting/)**: run a gateway yourself
+- **[API reference](https://docs.otari.ai/reference/)** for request formats, authentication and errors
+- **[Models](https://docs.otari.ai/reference/gateway/models)** and **[model providers](https://docs.otari.ai/guides/organize/model-providers)**: model selectors and provider setup
 - **[otari.ai](https://otari.ai/)**: the hosted platform, with key management, usage tracking and cost visibility
 
 ### Other SDKs
