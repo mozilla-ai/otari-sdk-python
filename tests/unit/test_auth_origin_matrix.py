@@ -416,7 +416,8 @@ class TestWrongOriginRedirectRefused:
     """A gateway answering 307 to another origin is refused; the target sees nothing.
 
     Self-hosted clients are covered in ``test_redirect.py`` (sync: every
-    transport and the control plane; async: generated core, streaming, raw POST).
+    transport and the control plane; async: generated core, streaming, raw POST)
+    and, for the async control plane, in ``TestSelfHostedAsyncControlPlaneRedirect``.
     These cases add a hosted-mode client (platform token, explicit loopback
     origin), whose Bearer credential is the one that would leak.
     """
@@ -459,6 +460,18 @@ class TestWrongOriginRedirectRefused:
 
         with pytest.raises(RedirectError) as excinfo:
             await _settle(client.speech(model="openai:tts-1", input="hi", voice="alloy"))
+
+        _assert_refused(excinfo.value, redirecting)
+
+
+class TestSelfHostedAsyncControlPlaneRedirect:
+    """The one self-hosted combination ``test_redirect.py`` does not reach: the async client's control plane."""
+
+    async def test_async_control_plane(self, redirecting: Gateway) -> None:
+        client = _loopback_client(AsyncOtariClient, "self_hosted", redirecting.url)
+
+        with pytest.raises(RedirectError) as excinfo:
+            client.control_plane.keys.list()
 
         _assert_refused(excinfo.value, redirecting)
 
