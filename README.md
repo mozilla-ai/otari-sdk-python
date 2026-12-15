@@ -50,10 +50,6 @@ or, with [uv](https://docs.astral.sh/uv/):
 uv add otari
 ```
 
-> **Published release and `main`.** This README describes the `main` branch. Sections marked **Next release** use
-> APIs that are not in otari 0.74.0, the version on PyPI, yet. To try them before the release, install from source:
-> `pip install "otari @ git+https://github.com/mozilla-ai/otari-sdk-python"`. Everything not marked works with 0.74.0.
-
 ## Quickstart
 
 This sends one request through hosted Otari. To use your own gateway instead, see
@@ -206,16 +202,10 @@ credential. The SDK uses the first of these that is set:
 
 1. the `admin_key` argument;
 2. `OTARI_ADMIN_KEY`;
-3. in hosted mode only (from the next release), your platform token.
+3. in hosted mode only, your platform token.
 
-For a self-hosted gateway, pass the gateway's master key as `admin_key` or set `OTARI_ADMIN_KEY`.
-
-> **Next release.** From the next release, the platform token is a control-plane fallback in hosted mode only, so an
-> `OTARI_AI_TOKEN` in your environment is not sent to your self-hosted gateway. Without `admin_key` or
-> `OTARI_ADMIN_KEY`, `client.control_plane` then raises `OtariError`. In 0.74.0 the platform token is also a fallback in
-> self-hosted mode: with `OTARI_AI_TOKEN` set and no admin key, it is sent to your gateway as the control-plane
-> credential. With 0.74.0, when you manage a self-hosted gateway, set `admin_key` or `OTARI_ADMIN_KEY` and unset
-> `OTARI_AI_TOKEN`.
+For a self-hosted gateway, pass the gateway's master key as `admin_key` or set `OTARI_ADMIN_KEY`. Without either,
+`client.control_plane` raises `OtariError`.
 
 Resolution order: an explicit `api_key` argument selects self-hosted mode; otherwise a platform token (argument or
 `OTARI_AI_TOKEN`) selects hosted mode, even when `OTARI_API_KEY` is also set; otherwise the client is self-hosted and
@@ -272,9 +262,8 @@ with closing(
 
 Leaving the `with` block, even through `break` or an exception, closes the HTTP response and releases the connection.
 
-> **Next release.** Streams from `client.with_response_metadata` are themselves context managers (`with stream:`), and
-> a stream that fails after it opened raises `StreamingError` (see [Errors](#errors)). In 0.74.0 a truncated stream
-> ends silently.
+Streams from `client.with_response_metadata` also support `with stream:`. Failures after the stream opens raise
+`StreamingError` while iterating.
 
 ### Responses API
 
@@ -459,13 +448,12 @@ while status.status not in FINAL:
     status = client.retrieve_batch(batch.id, provider=PROVIDER)
 
 # Fetch results once complete (raises BatchNotCompleteError on HTTP 409 if it is not).
-# Next release: 0.74.0 returns an empty list of results.
 if status.status == "completed":
     results = client.retrieve_batch_results(batch.id, provider=PROVIDER)
     for item in results.results:
         print(item.custom_id, item.result)
 
-# List batches for a provider (next release: 0.74.0 returns an empty list).
+# List batches for a provider. Items have the same type as retrieve_batch returns.
 batches = client.list_batches(PROVIDER, {"limit": 20})
 ```
 
@@ -474,11 +462,6 @@ To stop a batch that is still running, cancel it instead of waiting for it:
 ```python
 client.cancel_batch(batch.id, provider=PROVIDER)
 ```
-
-> **Next release.** In 0.74.0, `retrieve_batch_results` returns an empty `results` list even for a completed batch
-> (fixed by [#262](https://github.com/mozilla-ai/otari-sdk-python/pull/262)), and `list_batches` returns an
-> empty list (fixed by [#264](https://github.com/mozilla-ai/otari-sdk-python/pull/264)). Both fixes are on `main`. The other calls in
-> this example work with 0.74.0. Once released, `list_batches` returns the same batch objects as `retrieve_batch`.
 
 ### Response metadata
 
@@ -500,8 +483,8 @@ print(result.data.choices[0].message.content)
 standalone server that does not send it). A streaming call returns a stream whose `request_id` is `None` until
 iteration opens the response, and set before the first event is yielded.
 
-> **Next release.** `result.metadata` adds the served-by headers and the call's inline cost, for Chat, Messages and
-> Responses, sync and async, streaming and not. The request id above works in 0.74.0 and later.
+`result.metadata` includes the serving provider, model, and inline cost when reported. This metadata is available
+for Chat, Messages and Responses in sync, async, buffered and streaming calls.
 
 ```python
 from otari import CostReported
@@ -612,8 +595,6 @@ Run it inside a coroutine, as in the example above.
 
 ### Timeouts and cancellation
 
-> **Next release.** Not in 0.74.0, where `OtariClient(timeout=<float>)` is the only timeout option.
-
 By default the SDK sets no timeout of its own. Bound requests with the explicit `Timeouts` knobs, in seconds:
 
 | Knob | Applies to | Measured from, to |
@@ -714,8 +695,6 @@ to bound those calls; a per-call `RequestOptions` applies on top of either form.
   resend a call.
 
 ### Retrying safely (Idempotency-Key)
-
-> **Next release.** Not in 0.74.0.
 
 A buffered (non-streaming) call can lose its response after the gateway has already run and billed it: the connection
 drops, or one of your timeouts fires. Retrying blindly would run and bill it again. To make that retry safe, opt in by
@@ -825,7 +804,7 @@ except OtariError as e:
 detail is in `message`). It is not an SDK failure. Pick another model from `client.list_models()` or the **Models**
 page, or ask for access.
 
-By HTTP status (all releases):
+By HTTP status when no recognized gateway code applies:
 
 | HTTP Status | Error Class | Description |
 |------------|-------------|-------------|
@@ -838,16 +817,13 @@ By HTTP status (all releases):
 | 502, other 5xx | `UpstreamProviderError` | Upstream provider unreachable |
 | 504 | `GatewayTimeoutError` | Gateway timed out waiting for provider |
 | 301, 302, 303, 307, 308 | `RedirectError` | Gateway answered with a redirect (includes `location`). The SDK never follows one, because the request carries credentials. Hosted: use your region's official origin (US `https://api.otari.ai`, EU `https://eu.api.otari.ai`). Self-hosted: confirm the gateway's origin with its operator. Do not copy the redirect target into `api_base` without checking it |
-| 424 | 0.74.0: `OtariError`. Next release: `ProviderSetupError` | The gateway is not set up for the request; see [Classified by gateway error code](#classified-by-gateway-error-code) |
+| 424 | `ProviderSetupError` | The gateway is not set up for the request; see [Classified by gateway error code](#classified-by-gateway-error-code) |
 | anything else (for example 421, 422) | `OtariError` | Check `status_code` and `message` |
 
 ### Classified by gateway error code
 
-> **Next release.** In 0.74.0 a 403 is always `AuthenticationError`, a 424 is a plain `OtariError`, and mapped errors
-> carry no `code`, `request_id` or `budget_scope`.
-
-From the next release, after the redirect and moderation checks below, the gateway's stable error code decides the class, and every mapped error carries
-`status_code`, `code` and `request_id`:
+After the redirect and moderation checks below, the gateway's stable error code decides the class. Every mapped
+error carries `status_code`, `code` and `request_id`:
 
 ```python
 from otari import (
@@ -899,8 +875,6 @@ table above. A streamed request the gateway refuses before its first
 chunk raises the same errors.
 
 ### Streaming errors
-
-> **Next release.** In 0.74.0 a truncated stream ends as if it had finished, and an error event raises a parsing error.
 
 A stream that fails after it opened raises `StreamingError` while you iterate: an error event from the gateway (its
 `message`, plus `code` when the event carried one), a body that ends before the stream's terminator (the response was
