@@ -1,5 +1,31 @@
 # Changelog
 
+## [0.75.0](https://github.com/mozilla-ai/otari-sdk-python/compare/otari-0.74.0...otari-0.75.0) (2026-12-15)
+
+
+### Features
+
+* add explicit timeout and cancellation controls ([#260](https://github.com/mozilla-ai/otari-sdk-python/issues/260)) ([30c86f1](https://github.com/mozilla-ai/otari-sdk-python/commit/30c86f1e45fd525c85027acb20f0db23f3757ccf))
+* classify gateway errors by Otari error code ([#257](https://github.com/mozilla-ai/otari-sdk-python/issues/257)) ([481ae4b](https://github.com/mozilla-ai/otari-sdk-python/commit/481ae4b73855c123a54938b8a71eebb3244358fb))
+* expose served-by headers and inline cost as response metadata ([#256](https://github.com/mozilla-ai/otari-sdk-python/issues/256)) ([201a1de](https://github.com/mozilla-ai/otari-sdk-python/commit/201a1de5055ce1bfe3e48fcbb900d08a040f32ea))
+* regenerate SDK client core from Otari OpenAPI spec ([#267](https://github.com/mozilla-ai/otari-sdk-python/issues/267)) ([e019a5e](https://github.com/mozilla-ai/otari-sdk-python/commit/e019a5ebccaf6483de2a1ebba2da427fc9e18249))
+* support opt-in Idempotency-Key replay for buffered calls ([#261](https://github.com/mozilla-ai/otari-sdk-python/issues/261)) ([a3e4e56](https://github.com/mozilla-ai/otari-sdk-python/commit/a3e4e56be034acfb7f04661f98d5b1ec77c4bf20))
+
+
+### Bug Fixes
+
+* fail streams on error events, truncation and transport errors ([#258](https://github.com/mozilla-ai/otari-sdk-python/issues/258)) ([9883dfd](https://github.com/mozilla-ai/otari-sdk-python/commit/9883dfddda371efac7da131d560561a71822a6fd))
+* identify Python SDK requests to Otari ([#254](https://github.com/mozilla-ai/otari-sdk-python/issues/254)) ([ed568db](https://github.com/mozilla-ai/otari-sdk-python/commit/ed568dbfa4f4d896fbad2b1ffdecedb5f1059ce2))
+* platform token fallback for self-hosted control plane, and empty retrieve_batch_results ([#262](https://github.com/mozilla-ai/otari-sdk-python/issues/262)) ([24fb0a1](https://github.com/mozilla-ai/otari-sdk-python/commit/24fb0a18146af33e2ca4c90f53542dc7eab5d262))
+* return batches from list_batches ([#264](https://github.com/mozilla-ai/otari-sdk-python/issues/264)) ([7e094dd](https://github.com/mozilla-ai/otari-sdk-python/commit/7e094dd69d8335838dc9534bffa8932ae218803b))
+
+
+### Documentation
+
+* align README with SDK consistency baseline ([#263](https://github.com/mozilla-ai/otari-sdk-python/issues/263)) ([043cbd0](https://github.com/mozilla-ai/otari-sdk-python/commit/043cbd00a1b5d62037cfc1aef1817b8fb7fb977e))
+* clarify request IDs on standalone gateways ([#255](https://github.com/mozilla-ai/otari-sdk-python/issues/255)) ([2370d77](https://github.com/mozilla-ai/otari-sdk-python/commit/2370d773fc5d69a988850d9346abc5b027aaecee))
+* prepare README for the next SDK release ([#265](https://github.com/mozilla-ai/otari-sdk-python/issues/265)) ([fe20e17](https://github.com/mozilla-ai/otari-sdk-python/commit/fe20e1725d870e879df215302fdbb76db8b09278))
+
 ## [0.74.0](https://github.com/mozilla-ai/otari-sdk-python/compare/otari-0.73.0...otari-0.74.0) (2026-12-14)
 
 
