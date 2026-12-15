@@ -70,6 +70,7 @@ from otari._client.api.traces_api import TracesApi
 from otari._client.api.update_check_api import UpdateCheckApi
 from otari._client.api.usage_api import UsageApi
 from otari._client.api.users_api import UsersApi
+from otari._client.api.vector_stores_api import VectorStoresApi
 from otari._client.api.videos_api import VideosApi
 from otari._client.api.web_search_keys_api import WebSearchKeysApi
 from otari._client.api.workspace_activation_api import WorkspaceActivationApi
