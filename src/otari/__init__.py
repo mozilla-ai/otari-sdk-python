@@ -83,7 +83,7 @@ from otari.types import (
 try:
     __version__ = version("otari")
 except PackageNotFoundError:
-    __version__ = "0.76.0"
+    __version__ = "0.77.0"
 
 
 __all__ = [
