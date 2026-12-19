@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.80.0](https://github.com/mozilla-ai/otari-sdk-python/compare/otari-0.79.0...otari-0.80.0) (2026-12-19)
+
+
+### Features
+
+* regenerate SDK client core from Otari OpenAPI spec ([#281](https://github.com/mozilla-ai/otari-sdk-python/issues/281)) ([cfb4217](https://github.com/mozilla-ai/otari-sdk-python/commit/cfb42170b0871d77b1f4cce1f2a91b5007da9d5c))
+
 ## [0.79.0](https://github.com/mozilla-ai/otari-sdk-python/compare/otari-0.78.0...otari-0.79.0) (2026-12-18)
 
 
