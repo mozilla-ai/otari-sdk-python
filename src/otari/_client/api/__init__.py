@@ -6,6 +6,7 @@ from otari._client.api.agent_recommenders_api import AgentRecommendersApi
 from otari._client.api.agent_telemetry_api import AgentTelemetryApi
 from otari._client.api.aliases_api import AliasesApi
 from otari._client.api.audio_api import AudioApi
+from otari._client.api.audit_api import AuditApi
 from otari._client.api.auth_api import AuthApi
 from otari._client.api.batches_api import BatchesApi
 from otari._client.api.bootstrap_api import BootstrapApi
